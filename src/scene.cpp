@@ -201,6 +201,7 @@ int addMaterial(Scene& s,const float f[10],const int maps[3],uint32_t flags,cons
   m.canopy=jsonTrue(info,"canopy");
   m.cleared=jsonTrue(info,"cleared");
   m.water=jsonTrue(info,"water");
+  {size_t a=info.find("\"weather\":");if(a!=std::string::npos)m.weatherAmt=(float)atof(info.c_str()+a+10);}
   s.materials.push_back(m);
   return (int)s.materials.size()-1;
 }

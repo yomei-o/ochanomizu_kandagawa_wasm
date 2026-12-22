@@ -10,6 +10,7 @@ import { buildRail } from './rail'
 import { buildTown } from './town'
 import { buildBridge } from './bridge'
 import { buildGreen } from './green'
+import { buildRoads } from './roads'
 import { carModel, timetable, placeCars, type CarModel } from './trains'
 import { PHOTO_VIEW, HB, WATER } from './frame'
 
@@ -36,7 +37,7 @@ function override(L:Lines){
       const n=L.riverN.project(x,z)
       if(n.lat>0&&n.dist<40){
         const b=L.maruB.project(x,z)
-        if(b.lat<4.5)return Math.min(h,MARU-.5)
+        if(b.lat<7.1)return Math.min(h,MARU-.5)
       }
     }
     return h
@@ -69,9 +70,10 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   const keep=(x:number,z:number)=>Math.hypot(x,z)<450||(x>0&&Math.abs(Math.atan2(z,x)-.35)<.75)
   const skip=(x:number,z:number)=>hole(x,z)
   // PLATEAU footprints with their measured heights (all of them), OSM where PLATEAU has none
-  const pb=(plateau.buildings as {id:string,g:[number,number][],h:number}[]).map((b,i)=>({id:-1-i,g:b.g,h:b.h,lv:null,mh:null,ml:null,part:false,k:'yes'}))
+  const pb=(plateau.buildings as {id:string,g:[number,number][],h:number}[]).map((b,i)=>({id:-1-i,key:b.id,g:b.g,h:b.h,lv:null,mh:null,ml:null,part:false,k:'yes'}))
   world.add(buildTown(pb,ground,skip,{radius:2600,keep}))
   world.add(buildGreen(L,ground))
+  world.add(buildRoads(osm,L,ground,(x,z)=>ground.hole!(x,z)))
   record(false)
   await step('town')
   const tt=timetable(L)

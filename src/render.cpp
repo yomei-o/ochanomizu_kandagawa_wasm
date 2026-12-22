@@ -95,7 +95,7 @@ struct DrawCtx {
   const float* xm=nullptr;   // a placed car: world = R * local + t (row-major 3x4)
   bool mirror=false;         // the reflection pass: nothing below the water is drawn
   float clipY=-1e9f;
-  bool water=false;float time=0;float waterY=0;int matIndex=-1;bool organic=false;
+  bool water=false;float time=0;float waterY=0;int matIndex=-1;bool organic=false;float weatherAmt=1;bool glass=false;
   float fogDensity;
   bool blend,additive,cutout,depthWrite,basic,useShadow;
   float alphaTest,opacity;
@@ -301,7 +301,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
       }
       if(c.cutout&&al<c.alphaTest)continue;
       if(c.weather){
-        float k=weatherK(a[A_WX]*w,a[A_WY]*w,a[A_WZ]*w,wN);
+        float k=1-(1-weatherK(a[A_WX]*w,a[A_WY]*w,a[A_WZ]*w,wN))*c.weatherAmt;
         float t=std::min(1.f,(1-k)*2.2f);
         r*=k;g*=k*(1-.07f*t);b*=k*(1-.18f*t);
       }
@@ -350,6 +350,8 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
           if(NdV<0){N=N*-1;NdV=-NdV;}
           // Only near-mirror surfaces: the vertex light already carries a rough sheen.
           float rw=std::clamp((.35f-c.rough)*4.f,0.f,1.f)*.8f;
+          // curtain walls: the panes mirror the sky, the mullions and spandrels much less
+          if(c.glass)rw*=.75f*(1-std::clamp((r*.2126f+g*.7152f+b*.0722f)*6.f,0.f,.85f));
           if(rw>0){
             Vec3 R=N*(2*NdV)-Vv;
             Vec3 env=c.era->sky.at(normalize(R),c.era->sun);
@@ -523,7 +525,7 @@ void drawBand(const View& V,Frame& f,int y0,int y1,DrawStats& st,long long* coun
     c.shadow=&e.shadow;
     c.emissive=m.emissive;
     c.fog=e.fog;c.fogDensity=e.fogDensity;c.off=it.off;c.xm=it.xm;
-    c.matIndex=cl.material;c.organic=m.organic;c.mirror=V.mirror;c.clipY=V.waterY-.02f;c.water=m.water&&!V.mirror;c.time=V.time;c.waterY=V.waterY;c.cam=cam.pos;
+    c.matIndex=cl.material;c.organic=m.organic;c.weatherAmt=m.weatherAmt;c.glass=m.info.find("facade_glass")!=std::string::npos;c.mirror=V.mirror;c.clipY=V.waterY-.02f;c.water=m.water&&!V.mirror;c.time=V.time;c.waterY=V.waterY;c.cam=cam.pos;
     c.blend=m.blend();c.additive=(m.flags&M_ADDITIVE)!=0;
     c.cutout=m.cutout()||(c.tex&&c.tex->hasAlpha&&!c.blend&&m.organic);
     c.alphaTest=m.alphaTest>0?m.alphaTest:.5f;

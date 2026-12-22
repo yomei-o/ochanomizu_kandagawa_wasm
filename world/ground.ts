@@ -107,7 +107,7 @@ function photoMaterial(c:HTMLCanvasElement,name:string){
   const m=new T.MeshStandardMaterial({map:tex,roughness:.95,metalness:0})
   // Tree crowns on the forest texels: the WASM renderer does the same per
   // pixel (src/render.cpp canopyShade); here for the WebGL viewer.
-  m.userData.canopy=true
+  m.userData.canopy=name==="photo_far"   // near the gorge the trees are modelled
   m.onBeforeCompile=s=>{
     s.uniforms.canSun={value:new T.Vector2(-.709,.497)}   // the sun's x,z (src/scene.cpp, day)
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCanW;')

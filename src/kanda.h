@@ -65,6 +65,7 @@ struct Material {
   bool indoor=false;   // lit by the room lights as well as the sky
   bool canopy=false;   // aerial photo: forest pixels get tree crowns (render.cpp canopyShade)
   bool cleared=false;  // walked and ploughed (platforms, forecourt): only patches of snow and slush
+  float weatherAmt=1;  // how much per-pixel grime (userData.weather)
   bool water=false;    // the river: a mirror (reflection pass) over a dark body
   bool cutout() const { return alphaTest>0; }
   bool blend() const { return (flags&M_TRANSPARENT)!=0; }

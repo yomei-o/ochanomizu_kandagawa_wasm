@@ -49,7 +49,7 @@ export function buildGreen(L:Lines,ground:Ground){
     }
   }
   const g=new T.Group()
-  const greens=[0x1f3818,0x355a22,0x4d7a2e,0x6b8a36],autumns=[0x5a3a1a,0x8a5524,0xb07a30,0x9a8a3a]
+  const greens=[0x24331c,0x3a4f2a,0x4f6636,0x67784a],autumns=[0x4a3626,0x6e4c30,0x8a6638,0x7a7046]
   out.forEach((l,i)=>bunch(g,leafMat(greens[i]),l))
   outA.forEach((l,i)=>bunch(g,leafMat(autumns[i]),l))
   bunch(g,new T.MeshStandardMaterial({color:0x3b3128,roughness:.9}),trunks)

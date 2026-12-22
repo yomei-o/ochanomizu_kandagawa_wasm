@@ -188,7 +188,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
 }
 
 // ---- Marunouchi Line structures
-function marunouchi(acc:Acc,m:Mats,L:Lines){
+function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   const A=L.maruA,B=L.maruB
   // the open section between the portals
   const a0=sx(A,MARU_PORTAL_N)-12,a1=sx(A,MARU_PORTAL_S)+8,b0=sx(B,MARU_PORTAL_N)-12,b1=sx(B,MARU_PORTAL_S+4)+8
@@ -218,6 +218,21 @@ function marunouchi(acc:Acc,m:Mats,L:Lines){
     for(const h of [1.05,.55])put(acc,m.fence,sweep(rail,[[.025,h-.025],[.025,h+.025],[-.025,h+.025],[-.025,h-.025]] as P2[],y,{s0:r0,s1:r1,step:3,closed:true}))
     for(const a of along(rail,2.0,r0,r1))put(acc,m.fence,boxAt(.05,1.1,.05,a.x,MARU+.55-.4,a.z))
     put(acc,m.concDark,sweep(rail,[[.25,-.4],[.25,0],[-.25,0],[-.25,-.4]] as P2[],()=>MARU-.35,{s0:r0,s1:r1,step:3}))
+  }
+  // the retaining wall between the open line and the road above it on the north bank (old
+  // concrete in stepped lifts), shrubs along its top
+  {
+    const w=B.offset(7.2,1.5),s0=w.project(MARU_PORTAL_N+1,-30).s,s1=w.project(76,22).s
+    const wallM=concrete('#a6a198')
+    for(let s=s0;s<s1;s+=3){
+      const a=w.at(s),d=w.dir(s),top=Math.max(MARU+1,ground(a.x+d.dz*3,a.z-d.dx*3))
+      const h=top-(MARU-.6)
+      if(h<.6)continue
+      const bx=new T.BoxGeometry(3.05,h,.7);bx.rotateY(yawOf(d.dx,d.dz)+Math.PI/2)
+      bx.translate(a.x,MARU-.6+h/2,a.z)
+      const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/3,p2.getY(i)/3)
+      put(acc,wallM,bx)
+    }
   }
   // the south portal: a concrete headwall in the revetment over the tunnel mouth
   {
@@ -413,7 +428,7 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')
   catenary(acc,m,[L.chuoN,L.chuoS],sx(L.chuoN,100),sx(L.chuoN,520),x=>jrRail(x),50,L.chuoN,'beam')
   catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,100),sx(L.sobuA,600),x=>sobuRail(x),50,L.sobuA,'beam')
-  marunouchi(acc,m,L)
+  marunouchi(acc,m,L,ground)
   sobuStructures(acc,m,L)
   chuoViaduct(acc,m,L,ground)
   shoheiBashi(acc,m,L)

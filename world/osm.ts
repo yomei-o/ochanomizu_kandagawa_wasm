@@ -2,7 +2,7 @@
 // chained into whole tracks and river banks. © OpenStreetMap contributors (ODbL).
 import { Path, type P2 } from './path'
 
-export type OsmBuilding={id:number,g:P2[],h:number|null,lv:number|null,mh:number|null,ml:number|null,part:boolean,k:string,n?:string}
+export type OsmBuilding={id:number,key?:string,g:P2[],h:number|null,lv:number|null,mh:number|null,ml:number|null,part:boolean,k:string,n?:string}
 export type Osm={buildings:OsmBuilding[],rails:{id:number,line:string,tunnel:boolean,bridge:string|null,g:P2[]}[],
   platforms:{id:number,ref:string|null,tunnel:boolean,g:P2[]}[],water:{rel:number,role:string,g:P2[]}[],
   roads:{id:number,k:string,name:string|null,bridge:string|null,layer:number|null,lanes:number|null,g:P2[]}[]}

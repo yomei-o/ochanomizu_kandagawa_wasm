@@ -14,58 +14,75 @@ const hash=(x:number,z:number,k=0)=>Math.abs(Math.sin(x*12.9898+z*78.233+k*37.71
 // Facade textures: one tile = 4 bays x 4 storeys (u: 4 bays, v: 4 storeys).
 type Kind='glass'|'office'|'flats'|'old'|'tile'
 function facade(kind:Kind,seed:number){
-  const c=document.createElement('canvas');c.width=256;c.height=256
+  const S=512
+  const c=document.createElement('canvas');c.width=S;c.height=S
   const g=c.getContext('2d')!
   const r=random(seed)
-  const W=256,H=256,bw=W/4,sh=H/4
+  const W=S,H=S,sh=H/4          // 4 storeys a tile
+  // window glass: the overcast sky and the room behind, mid grey-blue (never black)
+  const glass=()=>{const v=r();return v<.15?`rgb(${150+r()*30|0},${158+r()*30|0},${168+r()*30|0})`:`rgb(${62+v*40|0},${72+v*40|0},${84+v*42|0})`}
   if(kind==='glass'){
-    // curtain wall: tinted glass with mullions, spandrel bands, some panels lighter (sky) or
-    // darker (interior), blinds in a few
-    g.fillStyle='#fff';g.fillRect(0,0,W,H)
+    // curtain wall: 8 mullion bays a tile, a spandrel band per floor, panes of slightly
+    // different tints (some show blinds or lit rooms)
+    g.fillStyle='#3a4650';g.fillRect(0,0,W,H)
     for(let f=0;f<4;f++)for(let b=0;b<8;b++){
-      const v=.55+r()*.45,x=b*W/8,y=f*sh
-      g.fillStyle=`rgb(${v*235|0},${v*240|0},${v*245|0})`;g.fillRect(x+2,y+5,W/8-4,sh-10)
-      if(r()<.2){g.fillStyle='rgba(240,235,220,.5)';g.fillRect(x+2,y+5,W/8-4,(sh-10)*r())}
+      const x=b*W/8,y=f*sh,v=r()
+      g.fillStyle=v<.12?'#8d9aa4':v<.2?'#5f6d78':`rgb(${46+v*24|0},${58+v*26|0},${70+v*30|0})`
+      g.fillRect(x+3,y+10,W/8-6,sh-26)
+      if(r()<.18){g.fillStyle='rgba(225,222,210,.55)';g.fillRect(x+3,y+10,W/8-6,(sh-26)*(.2+r()*.6))}
     }
-    for(let f=0;f<4;f++){g.fillStyle='rgba(40,45,50,.6)';g.fillRect(0,f*sh,W,5)}
-    for(let b=0;b<8;b++){g.fillStyle='rgba(60,65,70,.7)';g.fillRect(b*W/8,0,2,H)}
+    for(let f=0;f<4;f++){g.fillStyle='#2a3036';g.fillRect(0,f*sh+sh-16,W,16);g.fillStyle='rgba(200,205,210,.35)';g.fillRect(0,f*sh+sh-16,W,2)}
+    for(let b=0;b<=8;b++){g.fillStyle='#8a939a';g.fillRect(b*W/8-2,0,4,H)}
   }else{
-    const base=kind==='tile'?'#d9d3c4':kind==='old'?'#cfc8b8':'#e2ded6'
+    const base=kind==='tile'?'#d8cfbe':kind==='old'?'#d2ccbf':kind==='flats'?'#e6e3dc':'#dcd9d2'
     g.fillStyle=base;g.fillRect(0,0,W,H)
-    if(kind==='tile')for(let y=0;y<H;y+=4){g.fillStyle='rgba(0,0,0,.06)';g.fillRect(0,y,W,1)}
+    if(kind==='tile'||kind==='old')for(let y=0;y<H;y+=6){g.fillStyle='rgba(0,0,0,.05)';g.fillRect(0,y,W,1)}
+    for(let i=0;i<4000;i++){g.fillStyle=`rgba(${r()<.5?'0,0,0':'255,255,255'},${r()*.05})`;g.fillRect(r()*W,r()*H,2,2)}
     for(let f=0;f<4;f++){
       const y=f*sh
       if(kind==='flats'){
-        // balcony slab and parapet, sliding windows behind, AC units and laundry poles hidden
-        g.fillStyle='rgba(70,75,80,.85)';g.fillRect(0,y+8,W,sh-26)
-        for(let b=0;b<4;b++){g.fillStyle=r()<.3?'rgba(210,205,190,.9)':'rgba(40,48,55,.9)';g.fillRect(b*bw+6,y+12,bw-12,sh-34)}
-        g.fillStyle='#ece9e2';g.fillRect(0,y+sh-22,W,20)
-        g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,y+sh-22,W,2)
-        for(let b=0;b<4;b++)if(r()<.5){g.fillStyle='#c9c7c0';g.fillRect(b*bw+bw-22,y+sh-38,16,14)}
+        // balconies: the slab edge and a solid parapet (white), the dark recess behind with
+        // sliding windows, partition panels, AC units on the floor
+        g.fillStyle='#5c6268';g.fillRect(0,y+6,W,sh-40)
+        for(let b=0;b<4;b++){const x=b*W/4;g.fillStyle=glass();g.fillRect(x+14,y+12,W/4-28,sh-56)
+          g.fillStyle='rgba(230,230,225,.8)';g.fillRect(x+W/8-2,y+12,4,sh-56)
+          if(r()<.35){g.fillStyle='rgba(235,230,215,.85)';g.fillRect(x+14,y+12,(W/4-28)*.5,sh-56)}
+          g.fillStyle='#d9d6ce';g.fillRect(x,y+6,6,sh-40)}
+        g.fillStyle='#f0eee8';g.fillRect(0,y+sh-36,W,32)
+        g.fillStyle='rgba(0,0,0,.18)';g.fillRect(0,y+sh-36,W,3);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,y+sh-4,W,4)
+        for(let b=0;b<4;b++)if(r()<.5){g.fillStyle='#cfcdc6';g.fillRect(b*W/4+W/4-46,y+sh-58,34,22)}
+      }else if(kind==='office'){
+        // ribbon windows with mullions every 1.6 m, a spandrel band
+        const wy=y+sh*.28,wh=sh*.5
+        g.fillStyle='#8c9196';g.fillRect(0,wy-3,W,wh+6)
+        for(let b=0;b<8;b++){g.fillStyle=glass();g.fillRect(b*W/8+3,wy,W/8-6,wh)
+          if(r()<.3){g.fillStyle='rgba(235,232,222,.75)';g.fillRect(b*W/8+3,wy,W/8-6,wh*(.15+r()*.5))}}
+        g.fillStyle='rgba(255,255,255,.12)';g.fillRect(0,wy,W,4)
+        g.fillStyle='rgba(60,55,50,.15)';g.fillRect(0,y+sh-5,W,5)
       }else{
+        // punched windows with aluminium frames, AC units, a few vents
         for(let b=0;b<4;b++){
-          if(kind==='old'&&r()<.12)continue
-          const ww=kind==='office'?bw-14:bw*.55,x=b*bw+(bw-ww)/2,hh=kind==='office'?sh*.55:sh*.5,yy=y+sh*.2
-          g.fillStyle='rgba(80,82,80,.9)';g.fillRect(x-2,yy-2,ww+4,hh+4)
-          const dk=r();g.fillStyle=dk<.25?'#5d6a72':dk<.6?'#2b333a':'#3e4850';g.fillRect(x,yy,ww,hh)
-          g.fillStyle='rgba(255,255,255,.16)';g.fillRect(x,yy,ww,hh*.3)
-          if(r()<.3){g.fillStyle='rgba(235,230,215,.75)';g.fillRect(x,yy,ww,hh*(.2+r()*.5))}   // blinds
-          g.fillStyle='rgba(180,180,175,.9)';g.fillRect(x+ww/2-1,yy,2,hh)
-          if(kind==='old'&&r()<.3){g.fillStyle='#bdbbb4';g.fillRect(x+ww+4,yy+hh*.5,16,12)}   // AC unit
+          if(kind==='old'&&r()<.1)continue
+          const ww=W/4*.58,x=b*W/4+(W/4-ww)/2,wy=y+sh*.24,wh=sh*.48
+          g.fillStyle='#a9aca9';g.fillRect(x-4,wy-4,ww+8,wh+8)
+          g.fillStyle=glass();g.fillRect(x,wy,ww,wh)
+          g.fillStyle='#b9bcba';g.fillRect(x+ww/2-2,wy,4,wh)
+          if(r()<.3){g.fillStyle='rgba(235,230,215,.8)';g.fillRect(x,wy,ww,wh*(.2+r()*.5))}
+          if(r()<.35){g.fillStyle='#c4c3bd';g.fillRect(x+ww+8,wy+wh*.55,30,20);g.fillStyle='#8a8985';g.fillRect(x+ww+10,wy+wh*.55+4,12,12)}
+          // rust run from the AC/railing
+          if(r()<.25){const gr=g.createLinearGradient(0,wy+wh,0,wy+wh+60);gr.addColorStop(0,'rgba(90,70,50,.25)');gr.addColorStop(1,'rgba(90,70,50,0)');g.fillStyle=gr;g.fillRect(x+r()*ww,wy+wh,3,60)}
         }
-        g.fillStyle='rgba(60,55,50,.18)';g.fillRect(0,y+sh-4,W,4)
+        g.fillStyle='rgba(60,55,50,.12)';g.fillRect(0,y+sh-5,W,5)
       }
     }
-    paintPatina(g,W,H,{streaks:kind==='old'?2.5:1.4,stains:kind==='old'?2:1,cracks:.4,seed:seed+3})
-    // grime under each sill
-    for(let i=0;i<40;i++){const x=r()*W,y=Math.floor(r()*4)*sh+sh*.78,gr=g.createLinearGradient(0,y,0,y+30);gr.addColorStop(0,'rgba(30,28,24,.22)');gr.addColorStop(1,'rgba(30,28,24,0)');g.fillStyle=gr;g.fillRect(x,y,3+r()*6,30)}
+    paintPatina(g,W,H,{streaks:kind==='old'?1.2:.6,stains:kind==='old'?.9:.4,cracks:.2,seed:seed+3})
   }
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8
   return t
 }
 
 const TONES:Record<Kind,number[]>={
-  glass:[0x3c4a55,0x34434c,0x485862,0x2c3840,0x40505a],
+  glass:[0xb8c4cc,0xa8b6c0,0xc4ccd2,0x9aa8b2,0xb0bcc4],
   office:[0xd2cfc6,0xb9b6ae,0xa9a59b,0xc8c0b0,0x9c9a95,0xdad6cc],
   flats:[0xe0dcd2,0xcfc9bc,0xbdb8ad,0xd8cfbf],
   old:[0xc4bba8,0xb0a896,0x9f9a8e,0xc9c2b2,0x8f8a80,0xb9ad98],
@@ -95,7 +112,10 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const area=Math.abs(ringArea(ring))
     if(area<8)continue
     let y0=1e9;for(const p of ring)y0=Math.min(y0,ground.height(p[0],p[1]))
-    const hr=hash(cx,cz)
+    // one building cut by the tiles keeps one look: hash its id
+    const hk=b.key?((()=>{let h=7;for(let i=0;i<b.key.length;i++)h=(h*31+b.key.charCodeAt(i))|0;return h})()):0
+    const hx=b.key?hk*.0137:cx,hz=b.key?hk*.0071:cz
+    const hr=hash(hx,hz)
     let h=b.h??(b.lv?b.lv*3.35+1.2:0)
     if(!h){
       // unmapped: small lots 2-4 storeys, mid 4-8, large 6-12 (central Tokyo)
@@ -132,9 +152,9 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       if(Math.abs(up)>.5){if(up>0)for(let k=0;k<3;k++)rp.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));continue}
       for(let k=0;k<3;k++){wp.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));wn.push(N.getX(t+k),N.getY(t+k),N.getZ(t+k));wu.push(U.getX(t+k),U.getY(t+k))}
     }
-    const tones=TONES[kind],tone=tones[Math.floor(hash(cx,cz,2)*tones.length)]
+    const tones=TONES[kind],tone=tones[Math.floor(hash(hx,hz,2)*tones.length)]
     // age: most buildings decades old
-    col.setHex(tone).lerp(new T.Color(0x8a857b),.1+.35*hash(cx,cz,3))
+    col.setHex(tone).lerp(new T.Color(0x8a857b),.1+.35*hash(hx,hz,3))
     const W=new T.BufferGeometry()
     W.setAttribute('position',new T.Float32BufferAttribute(wp,3));W.setAttribute('normal',new T.Float32BufferAttribute(wn,3));W.setAttribute('uv',new T.Float32BufferAttribute(wu,2))
     W.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(wp.length).map((_,i)=>[col.r,col.g,col.b][i%3]),3))
@@ -171,8 +191,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
   }
   const kinds:Kind[]=['glass','office','flats','old','tile']
   kinds.forEach((k,i)=>{
-    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7),roughness:k==='glass'?.12:.85,metalness:k==='glass'?.35:0})
-    m.name='facade_'+k
+    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7),roughness:k==='glass'?.12:.85,metalness:k==='glass'?.25:0})
+    m.name='facade_'+k;m.userData.weather=.35
     add(geos[k],m)
   })
   add(roofs,new T.MeshStandardMaterial({vertexColors:true,roughness:.9}))
