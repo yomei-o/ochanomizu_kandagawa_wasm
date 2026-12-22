@@ -311,7 +311,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
       }
       float cr,cg,cb;
       if(g_debug==1){float* o=&f.color[i*3];o[0]=r*.18f;o[1]=g*.18f;o[2]=b*.18f;depth[i]=q;f.nrm[i]=0;continue;}
-      if(g_debug==4){if(getenv("TP_PIX")){int px,py;sscanf(getenv("TP_PIX"),"%d,%d",&px,&py);if(px==x&&py==y)fprintf(stderr,"material %d\n",c.matIndex);}}
+      if(g_debug==4){if(getenv("TP_PIX")){int px,py;sscanf(getenv("TP_PIX"),"%d,%d",&px,&py);if(px==x&&py==y)fprintf(stderr,"material %d at %.1f %.1f %.1f\n",c.matIndex,a[A_WX]*w,a[A_WY]*w,a[A_WZ]*w);}}
       if(g_debug==3){float* o=&f.color[i*3];unsigned h=(unsigned)(size_t)c.tex*2654435761u;o[0]=(h&255)/255.f*.3f;o[1]=((h>>8)&255)/255.f*.3f;o[2]=((h>>16)&255)/255.f*.3f;depth[i]=q;f.nrm[i]=0;continue;}
       if(g_debug==2){float* o=&f.color[i*3];o[0]=a[A_AR]*w;o[1]=a[A_AG]*w;o[2]=a[A_AB]*w;depth[i]=q;f.nrm[i]=0;continue;}
       if(c.water){
@@ -358,6 +358,24 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
             float m=std::max(env.x,std::max(env.y,env.z));
             if(m>3)env=env*(3/m);
             if(R.y<0)env=env*std::max(.25f,1+R.y*3);   // below the horizon: the ground, darker
+            if(c.glass){
+              // A curtain wall mirrors the city as well as the sky: a skyline of neighbouring
+              // blocks (their height in elevation per slice of azimuth, different for each
+              // tower and each stretch of wall), grey faces with rows of windows.
+              Vec3 Rn=normalize(R);
+              float az=std::atan2(Rn.z,Rn.x),el=std::asin(std::clamp(Rn.y,-1.f,1.f));
+              float seed=std::floor(P.x*.031f)*7.1f+std::floor(P.z*.029f)*3.7f;
+              float u=az*9.f+seed;int k=(int)std::floor(u);
+              float hb=.04f+.36f*vhash(k,(int)seed)*vhash(k+11,3)+.06f*vhash(k,7);
+              float edge=sstepR(-.015f,.015f,hb-el);
+              if(edge>0){
+                float lum=.16f+.18f*vhash(k,19);
+                float win=(std::fmod(std::fabs(el*70.f+k),1.f)<.45f)?.7f:1.f;
+                Vec3 sk=c.era->skyUp;
+                Vec3 bld=Vec3(sk.x*lum*1.05f,sk.y*lum,sk.z*lum*.95f)*win;
+                env=env+(bld-env)*edge;
+              }
+            }
             float fw=std::pow(1-NdV,5.f)*(1-c.rough)*(1-c.rough);
             cr+=env.x*rw*(c.f0.x+(1-c.f0.x)*fw);cg+=env.y*rw*(c.f0.y+(1-c.f0.y)*fw);cb+=env.z*rw*(c.f0.z+(1-c.f0.z)*fw);
           }

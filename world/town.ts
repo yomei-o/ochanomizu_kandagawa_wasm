@@ -13,6 +13,28 @@ const hash=(x:number,z:number,k=0)=>Math.abs(Math.sin(x*12.9898+z*78.233+k*37.71
 
 // Facade textures: one tile = 4 bays x 4 storeys (u: 4 bays, v: 4 storeys).
 type Kind='glass'|'office'|'flats'|'old'|'tile'
+// Vertical sign boards: eight in a strip, coloured boards with abstract white marks (like
+// lettering seen from afar, never real names).
+function signMaterial(){
+  const c=document.createElement('canvas');c.width=512;c.height=256
+  const g=c.getContext('2d')!,r=random(77)
+  const cols=['#f2f0ea','#b8312a','#1f4f8a','#e8c330','#2f6a3c','#eeeeee','#d8641f','#3a3a3a']
+  for(let i=0;i<8;i++){
+    const x=i*64
+    g.fillStyle=cols[i];g.fillRect(x+3,2,58,252)
+    g.strokeStyle='rgba(0,0,0,.4)';g.lineWidth=3;g.strokeRect(x+4,3,56,250)
+    const ink=i===0||i===5||i===3?'#2a2a2a':'#f4f2ea'
+    g.fillStyle=ink
+    for(let y=18;y<236;y+=30){   // a 'character' per cell: a few strokes
+      const n=3+Math.floor(r()*4)
+      for(let k=0;k<n;k++){if(r()<.5)g.fillRect(x+14+r()*24,y+r()*18,14+r()*14,3);else g.fillRect(x+16+r()*28,y+r()*6,3,10+r()*14)}
+    }
+  }
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace
+  const m=new T.MeshStandardMaterial({map:t,roughness:.6,side:T.DoubleSide});m.userData.weather=.6
+  return m
+}
+
 function facade(kind:Kind,seed:number){
   const S=512
   const c=document.createElement('canvas');c.width=S;c.height=S
@@ -22,17 +44,17 @@ function facade(kind:Kind,seed:number){
   // window glass: the overcast sky and the room behind, mid grey-blue (never black)
   const glass=()=>{const v=r();return v<.15?`rgb(${150+r()*30|0},${158+r()*30|0},${168+r()*30|0})`:`rgb(${62+v*40|0},${72+v*40|0},${84+v*42|0})`}
   if(kind==='glass'){
-    // curtain wall: 8 mullion bays a tile, a spandrel band per floor, panes of slightly
-    // different tints (some show blinds or lit rooms)
-    g.fillStyle='#3a4650';g.fillRect(0,0,W,H)
+    // curtain wall: near-uniform tinted glass (the reflections do the work), thin mullions,
+    // a faint spandrel line per floor, an odd pane with blinds
+    g.fillStyle='#38434b';g.fillRect(0,0,W,H)
     for(let f=0;f<4;f++)for(let b=0;b<8;b++){
       const x=b*W/8,y=f*sh,v=r()
-      g.fillStyle=v<.12?'#8d9aa4':v<.2?'#5f6d78':`rgb(${46+v*24|0},${58+v*26|0},${70+v*30|0})`
-      g.fillRect(x+3,y+10,W/8-6,sh-26)
-      if(r()<.18){g.fillStyle='rgba(225,222,210,.55)';g.fillRect(x+3,y+10,W/8-6,(sh-26)*(.2+r()*.6))}
+      g.fillStyle=`rgb(${52+v*8|0},${63+v*8|0},${72+v*9|0})`
+      g.fillRect(x+2,y+3,W/8-4,sh-6)
+      if(r()<.06){g.fillStyle='rgba(190,188,178,.35)';g.fillRect(x+2,y+3,W/8-4,(sh-6)*(.3+r()*.5))}
     }
-    for(let f=0;f<4;f++){g.fillStyle='#2a3036';g.fillRect(0,f*sh+sh-16,W,16);g.fillStyle='rgba(200,205,210,.35)';g.fillRect(0,f*sh+sh-16,W,2)}
-    for(let b=0;b<=8;b++){g.fillStyle='#8a939a';g.fillRect(b*W/8-2,0,4,H)}
+    for(let f=0;f<4;f++){g.fillStyle='rgba(30,34,38,.5)';g.fillRect(0,f*sh+sh-10,W,7)}
+    for(let b=0;b<=8;b++){g.fillStyle='rgba(120,128,134,.55)';g.fillRect(b*W/8-1.5,0,3,H)}
   }else{
     const base=kind==='tile'?'#d8cfbe':kind==='old'?'#d2ccbf':kind==='flats'?'#e6e3dc':'#dcd9d2'
     g.fillStyle=base;g.fillRect(0,0,W,H)
@@ -82,7 +104,7 @@ function facade(kind:Kind,seed:number){
 }
 
 const TONES:Record<Kind,number[]>={
-  glass:[0xb8c4cc,0xa8b6c0,0xc4ccd2,0x9aa8b2,0xb0bcc4],
+  glass:[0xb8c4cc,0x9fb8bc,0xb5b5b5,0xb8aa98,0x8da0b8,0xa9b9c0],
   office:[0xd2cfc6,0xb9b6ae,0xa9a59b,0xc8c0b0,0x9c9a95,0xdad6cc],
   flats:[0xe0dcd2,0xcfc9bc,0xbdb8ad,0xd8cfbf],
   old:[0xc4bba8,0xb0a896,0x9f9a8e,0xc9c2b2,0x8f8a80,0xb9ad98],
@@ -90,7 +112,9 @@ const TONES:Record<Kind,number[]>={
 }
 
 export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean}){
-  const geos:Record<Kind,T.BufferGeometry[]>={glass:[],office:[],flats:[],old:[],tile:[]}
+  const geos:Record<string,T.BufferGeometry[]>={}
+  for(const k of ['glass','office','flats','old','tile'])for(let v=0;v<3;v++)geos[k+v]=[]
+  const signs:T.BufferGeometry[]=[]
   const roofs:T.BufferGeometry[]=[],clutter:T.BufferGeometry[]=[]
   // parts replace their outline
   const parts=list.filter(b=>b.part)
@@ -111,7 +135,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     if(d>o.radius||!o.keep(cx,cz)||skip(cx,cz))continue
     const area=Math.abs(ringArea(ring))
     if(area<8)continue
-    let y0=1e9;for(const p of ring)y0=Math.min(y0,ground.height(p[0],p[1]))
+    // the ground under it: a low corner, but not one that falls into the gorge or a cutting
+    const hs=ring.map(p=>ground.height(p[0],p[1])).sort((a,b)=>a-b);let y0=hs[Math.floor(hs.length/4)]
     // one building cut by the tiles keeps one look: hash its id
     const hk=b.key?((()=>{let h=7;for(let i=0;i<b.key.length;i++)h=(h*31+b.key.charCodeAt(i))|0;return h})()):0
     const hx=b.key?hk*.0137:cx,hz=b.key?hk*.0071:cz
@@ -125,45 +150,67 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const minH=b.mh??(b.ml?b.ml*3.35:0)
     if(h-minH<1)continue
     const kind:Kind=h>85?'glass':h>55?(hr<.8?'glass':'office'):h>28?(hr<.3?'glass':hr<.75?'office':'flats'):area<200?(hr<.55?'old':hr<.8?'tile':'flats'):(hr<.4?'office':hr<.7?'tile':hr<.85?'flats':'old')
-    const shape=new T.Shape()
-    const pts=ring.slice(0,-1)
-    if(ringArea(ring)<0)pts.reverse()
-    shape.moveTo(pts[0][0],-pts[0][1]);for(const p of pts.slice(1))shape.lineTo(p[0],-p[1])
+    let pts=ring.slice(0,-1)
+    if(ringArea(ring)<0)pts=[...pts].reverse()
+    const variant=Math.floor(hash(hx,hz,8)*3)
+    const storey=(kind==='glass'?3.9:kind==='office'?3.8:3.1)*(kind==='glass'?1:.95+.12*hash(hx,hz,6))
+    const bay=(kind==='glass'?1.6:kind==='office'?3.2:kind==='flats'?3.4:2.6)*(kind==='glass'?1:.85+.35*hash(hx,hz,5))
+    const tones=TONES[kind],tone=tones[Math.floor(hash(hx,hz,2)*tones.length)]
+    // age: most buildings decades old
+    col.setHex(tone).lerp(new T.Color(0x8a857b),.1+.35*hash(hx,hz,3))
+    const rc=new T.Color(kind==='glass'?0x55585a:0x77736c).multiplyScalar(.8+.3*hash(cx,cz,4))
     const top=y0+h,base=y0+minH-(minH>0?0:.5)
-    const wg=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false})
-    wg.rotateX(-Math.PI/2);wg.translate(0,base,0)
-    const storey=kind==='glass'?3.9:kind==='office'?3.8:3.1
-    const bay=kind==='glass'?1.6:kind==='office'?3.2:kind==='flats'?3.4:2.6
-    {
+    // walls from base to top on the footprint pts (x,z), and the roof cap
+    const extrude=(pp:[number,number][],b0:number,b1:number)=>{
+      const shape=new T.Shape()
+      shape.moveTo(pp[0][0],-pp[0][1]);for(const p of pp.slice(1))shape.lineTo(p[0],-p[1])
+      const wg=new T.ExtrudeGeometry(shape,{depth:b1-b0,bevelEnabled:false})
+      wg.rotateX(-Math.PI/2);wg.translate(0,b0,0)
       const p=wg.attributes.position,n=wg.attributes.normal,uv=wg.attributes.uv
       for(let i=0;i<p.count;i++){
         const nx=n.getX(i),nz=n.getZ(i)
         if(Math.abs(n.getY(i))>.5){uv.setXY(i,0,0);continue}
         const along=Math.abs(nx)>Math.abs(nz)?p.getZ(i)*Math.sign(nx):-p.getX(i)*Math.sign(nz)
-        // ground floor slightly taller: shift by 0.8 m
         uv.setXY(i,along/(bay*4),(p.getY(i)-y0-.8)/(storey*4))
       }
+      const ng=wg.toNonIndexed(),P=ng.attributes.position,N=ng.attributes.normal,U=ng.attributes.uv
+      const wp:number[]=[],wn:number[]=[],wu:number[]=[],rp:number[]=[]
+      for(let t=0;t<P.count;t+=3){
+        const up=N.getY(t)
+        if(Math.abs(up)>.5){if(up>0)for(let k=0;k<3;k++)rp.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));continue}
+        for(let k=0;k<3;k++){wp.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));wn.push(N.getX(t+k),N.getY(t+k),N.getZ(t+k));wu.push(U.getX(t+k),U.getY(t+k))}
+      }
+      const W=new T.BufferGeometry()
+      W.setAttribute('position',new T.Float32BufferAttribute(wp,3));W.setAttribute('normal',new T.Float32BufferAttribute(wn,3));W.setAttribute('uv',new T.Float32BufferAttribute(wu,2))
+      W.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(wp.length).map((_,i)=>[col.r,col.g,col.b][i%3]),3))
+      geos[kind+variant].push(W)
+      const R=new T.BufferGeometry();R.setAttribute('position',new T.Float32BufferAttribute(rp,3));R.computeVertexNormals()
+      R.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(rp.length).map((_,i)=>[rc.r,rc.g,rc.b][i%3]),3))
+      R.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(rp.length/3*2),2))
+      roofs.push(R)
     }
-    // drop the caps (roofs are separate, flat, darker)
-    const ng=wg.toNonIndexed(),P=ng.attributes.position,N=ng.attributes.normal,U=ng.attributes.uv
-    const wp:number[]=[],wn:number[]=[],wu:number[]=[],rp:number[]=[]
-    for(let t=0;t<P.count;t+=3){
-      const up=N.getY(t)
-      if(Math.abs(up)>.5){if(up>0)for(let k=0;k<3;k++)rp.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));continue}
-      for(let k=0;k<3;k++){wp.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));wn.push(N.getX(t+k),N.getY(t+k),N.getZ(t+k));wu.push(U.getX(t+k),U.getY(t+k))}
+    // a setback: the top floors stepped in (many mid-rises keep the slant-line limit this way)
+    const setback=kind!=='glass'&&h>17&&area>150&&!b.part&&hash(hx,hz,7)<.45
+    if(setback){
+      const sb=storey*(1+Math.floor(hash(hx,hz,9)*2)),rad=Math.sqrt(area/Math.PI),k=Math.max(.55,1-1.8/rad)
+      extrude(pts,base,top-sb)
+      extrude(pts.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]),top-sb,top)
+    }else extrude(pts,base,top)
+    // a vertical sign board on the corner facing the gorge (blank boards and abstract marks,
+    // no real names), on the older mid-rises near the view
+    if(d<480&&h<45&&kind!=='glass'&&!b.part&&hash(hx,hz,12)<.38){
+      let best=-1,bi=0
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<4)continue
+        const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
+      if(best>.2){
+        const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
+        const len=Math.min(h-5,3+hash(hx,hz,13)*5),sy=y0+3.2+len/2,px=a[0]+tx*.7+nx*.55,pz=a[1]+tz*.7+nz*.55
+        const sg=new T.PlaneGeometry(.9,len);sg.rotateY(Math.atan2(tx,tz));sg.translate(px,sy,pz)
+        const slot=Math.floor(hash(hx,hz,14)*8),uv=sg.attributes.uv
+        for(let i=0;i<uv.count;i++)uv.setXY(i,(slot+uv.getX(i))/8,uv.getY(i))
+        signs.push(sg.toNonIndexed())
+      }
     }
-    const tones=TONES[kind],tone=tones[Math.floor(hash(hx,hz,2)*tones.length)]
-    // age: most buildings decades old
-    col.setHex(tone).lerp(new T.Color(0x8a857b),.1+.35*hash(hx,hz,3))
-    const W=new T.BufferGeometry()
-    W.setAttribute('position',new T.Float32BufferAttribute(wp,3));W.setAttribute('normal',new T.Float32BufferAttribute(wn,3));W.setAttribute('uv',new T.Float32BufferAttribute(wu,2))
-    W.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(wp.length).map((_,i)=>[col.r,col.g,col.b][i%3]),3))
-    geos[kind].push(W)
-    const R=new T.BufferGeometry();R.setAttribute('position',new T.Float32BufferAttribute(rp,3));R.computeVertexNormals()
-    const rc=new T.Color(kind==='glass'?0x55585a:0x77736c).multiplyScalar(.8+.3*hash(cx,cz,4))
-    R.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(rp.length).map((_,i)=>[rc.r,rc.g,rc.b][i%3]),3))
-    R.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(rp.length/3*2),2))
-    roofs.push(R)
     // roof clutter near the view: plant rooms, AC units, water tanks, a parapet rail
     if(d<700&&area>40&&!b.part){
       const nb=Math.min(6,1+Math.floor(area/150))
@@ -190,11 +237,12 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     }
   }
   const kinds:Kind[]=['glass','office','flats','old','tile']
-  kinds.forEach((k,i)=>{
-    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7),roughness:k==='glass'?.12:.85,metalness:k==='glass'?.25:0})
+  kinds.forEach((k,i)=>{for(let v=0;v<3;v++){
+    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7+v*101),roughness:k==='glass'?.12:.85,metalness:k==='glass'?.25:0})
     m.name='facade_'+k;m.userData.weather=.35
-    add(geos[k],m)
-  })
+    add(geos[k+v],m)
+  }})
+  add(signs,signMaterial())
   add(roofs,new T.MeshStandardMaterial({vertexColors:true,roughness:.9}))
   add(clutter,new T.MeshStandardMaterial({vertexColors:true,roughness:.7,metalness:.1}))
   console.log('town:',count,'buildings')

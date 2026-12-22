@@ -68,7 +68,13 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   await step('rail')
   // OSM buildings: everything within 450 m, and the view east to 2.5 km
   const keep=(x:number,z:number)=>Math.hypot(x,z)<450||(x>0&&Math.abs(Math.atan2(z,x)-.35)<.75)
-  const skip=(x:number,z:number)=>hole(x,z)
+  // PLATEAU also has the station's canopies and the deck over the west end of the tracks as
+  // 'buildings': the railway corridor is modelled, leave them out
+  const skip=(x:number,z:number)=>{
+    if(hole(x,z))return true
+    if(x>-170&&x<300){const s=L.riverS.project(x,z),c=L.chuoS.project(x,z);if(s.lat<.5&&c.lat>-2.5&&c.dist<70)return true}
+    return false
+  }
   // PLATEAU footprints with their measured heights (all of them), OSM where PLATEAU has none
   const pb=(plateau.buildings as {id:string,g:[number,number][],h:number}[]).map((b,i)=>({id:-1-i,key:b.id,g:b.g,h:b.h,lv:null,mh:null,ml:null,part:false,k:'yes'}))
   world.add(buildTown(pb,ground,skip,{radius:2600,keep}))

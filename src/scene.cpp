@@ -363,7 +363,7 @@ static void setupEra(Era& e) {
     // cloud in the south-west; soft light from above, no hard shadows.
     e.sun=normalize({-.45f,.75f,.48f});e.sunPower={1.1f,1.05f,1.0f};
     e.fog={.66f,.68f,.73f};e.fogDensity=.00045f;e.exposure=1;e.skyGain=1.15f;
-    e.skyView=.84f;e.skySat=1.f;e.skyPolar=0;
+    e.skyView=.62f;e.skySat=1.3f;e.skyPolar=0;
     e.groundAlbedo=.18f;e.glow={.05f,.05f,.055f};e.hazeDist=2500;e.bloom=.05f;e.sat=1.08f;e.contrast=1.1f;
     e.agx=true;e.autoExposure=true;e.aeBias=-.15f;
     e.shadowTint={.98f,.99f,1.02f};e.lightTint={1.01f,1.f,.99f};
@@ -647,7 +647,7 @@ void finishScene(Scene& s) {
             r=r+((bits>>k)&1?L[k]:occluded)*(c*2.f/K);
           }
           // Inside the baked grid, the probes (sky, bounced sun, walls) take over.
-          if(useGI){
+          if(useGI&&cl.model<0){
             float in;
             Vec3 g=s.gi.sample({v.x,v.y,v.z},nn,s.view[0],s.view[1],in);
             if(in>0)r=r+(g-r)*in;

@@ -23,7 +23,7 @@ export const HB={x0:-11.5,x1:10.6,z0:-46,z1:50}
 export const PHOTO_VIEW={x:10.55,z:-8,y:DECK+1.55,yaw:.49,pitch:-.13,fov:50}
 
 // Indirect light probes (bake/gi.mjs): a grid in the track frame over the canyon.
-export const GI={u0:-20,v0:-140,y0:-1,nu:150,nv:110,ny:16,pu:2.5,pv:2.5,py:2}
+export const GI={u0:-30,v0:-140,y0:-1,nu:146,nv:94,ny:12,pu:3,pv:3,py:2.6}
 
 export function viewDir(yaw:number,pitch:number){
   return new T.Vector3(Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch),Math.sin(yaw)*Math.cos(pitch))

@@ -76,3 +76,4 @@ export async function gather(){
   })
   return {pos:new Float32Array(pos),alb:new Float32Array(alb)}
 }
+export { GI } from '../world/frame'

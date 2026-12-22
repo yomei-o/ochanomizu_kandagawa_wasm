@@ -46,7 +46,7 @@ int main(int argc,char** argv){
   auto clear=[&](V3 d)->V3{
     float e=std::max(0.f,d.y);
     float mu=d.x*sun.x+d.y*sun.y+d.z*sun.z;
-    V3 zen=fair?V3{.16f,.32f,.78f}:V3{.52f,.58f,.78f},hor=fair?V3{.62f,.72f,.9f}:V3{.82f,.84f,.9f};
+    V3 zen=fair?V3{.16f,.32f,.78f}:V3{.5f,.62f,.92f},hor=fair?V3{.62f,.72f,.9f}:V3{.86f,.88f,.94f};
     V3 c=mix(hor,zen,std::pow(e,.55f));
     c=c+V3{.25f,.22f,.18f}*(std::pow(std::max(0.f,mu),8.f)*(fair?1.2f:.4f));
     return c*K;
@@ -73,14 +73,17 @@ int main(int argc,char** argv){
     if(fair){
       dens=sstep(.58f,.78f,big*.55f+rolls*.45f+lump*.25f-.06f);
     }else{
-      dens=clamp01(.55f+(big-.5f)*1.6f+(rolls-.5f)*1.5f+(lump-.5f)*.8f);
+      dens=clamp01(.5f+(big-.5f)*1.9f+(rolls-.5f)*1.6f+(lump-.5f)*.9f);
     }
-    float A=fair?dens*.97f:.62f+.38f*sstep(.15f,.75f,dens);
+    // overcast with breaks: the thinnest seams open onto a pale blue
+    float A=fair?dens*.97f:.08f+.92f*sstep(.12f,.42f,dens);
     // light: thick cores grey-blue, thin edges and seams bright, a silver glow toward the sun
     float mu=d.x*sun.x+d.y*sun.y+d.z*sun.z;
     float thick=sstep(.35f,.95f,dens);
-    V3 base=fair?V3{1.02f,1.0f,.98f}:mix(V3{.97f,.96f,.99f},V3{.6f,.62f,.7f},thick);
-    float bright=(fair?1.05f-.35f*thick:1.02f-.12f*thick)+(fair?.12f:.3f)*(lump-.5f);
+    // thin cloud by the breaks glows (silver, a little warm), the thick masses grey-violet
+    float thin=1-sstep(.15f,.55f,dens);
+    V3 base=fair?V3{1.02f,1.0f,.98f}:mix(mix(V3{.93f,.93f,.97f},V3{.56f,.58f,.68f},thick),V3{1.08f,1.04f,.98f},thin*.8f);
+    float bright=(fair?1.05f-.35f*thick:1.f-.05f*thick+.12f*thin)+(fair?.12f:.24f)*(lump-.5f);
     bright+=.35f*std::pow(std::max(0.f,mu),6.f)+.12f*std::max(0.f,mu);
     if(!fair)bright*=.92f+.16f*(1-std::exp(-std::max(0.f,d.y)*3.f));   // the deck overhead a little brighter (thinner)
     L=base*(bright*K);

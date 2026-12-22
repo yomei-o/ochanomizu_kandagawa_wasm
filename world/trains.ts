@@ -208,9 +208,11 @@ export function timetable(L:Lines):{runs:Run[],period:number}{
   // braking for the station beyond the south portal.
   const mW=L.maruA.reversed(),mE=L.maruB
   const mWn=sxR(mW,MARU_PORTAL_N),mWs=sxR(mW,MARU_PORTAL_S),mEn=sx(mE,MARU_PORTAL_N),mEs=sx(mE,MARU_PORTAL_S)
-  const mW0=sxR(mW,50)            // photo: the front car just past the bridge, on the north bank
-  const maruW=(t:number)=>{const u=t+3.2,s=mW0+(u>0?8*u+.12*u*u:8*u);return s<mWs-150||s>mWn+150?null:s}   // ~8 -> 13 m/s
-  const maruE=(t:number)=>{const u=t-62,s=mEn+(u<0?12*u:12*u-.1*u*u);return s<mEn-30||s>mEs+150?null:s}
+  // The photos: an eastbound train on the north track, its rear cab on the north bank and its
+  // front already in the south portal (t = 0).
+  const mE0=sx(mE,51)+6*18+5*.5
+  const maruE=(t:number)=>{const s=mE0+11*t;return s<mEn-30||s>mEs+150?null:s}
+  const maruW=(t:number)=>{const u=t-78,s=mWs-20+(u>0?8*u+.12*u*u:8*u);return s<mWs-150||s>mWn+150?null:s}   // ~8 -> 13 m/s
   // JR: stop at Ochanomizu's platforms (heads at the platform ends), 25-45 s dwell
   const cE=L.chuoN,cW=L.chuoS.reversed(),sE=L.sobuA,sW=L.sobuB.reversed()
   const jy=(P:Path)=>(s:number)=>jrRail(P.at(s).x),sy=(P:Path)=>(s:number)=>sobuRail(P.at(s).x)

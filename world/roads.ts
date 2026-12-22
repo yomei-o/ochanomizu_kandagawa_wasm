@@ -5,7 +5,7 @@ import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Osm, Lines } from './osm'
 import type { Ground } from './ground'
-import { mat, walkedAsphalt } from '../scene/kit'
+import { mat, walkedAsphalt, floor } from '../scene/kit'
 import { mergeInto } from './canyon'
 
 const WIDTH:Record<string,number>={trunk:15,primary:14,secondary:12,tertiary:9,unclassified:6,residential:5.5,living_street:4.5,service:3.5,pedestrian:5}
@@ -31,6 +31,12 @@ export function buildRoads(osm:Osm,L:Lines,ground:Ground,skip:(x:number,z:number
     }s0=-1}
     for(let s=0;s<=P.len;s+=2){const a=P.at(s);const bad=skip(a.x,a.z);if(bad)flush(s);else if(s0<0)s0=s}
     flush(P.len)
+    // walking: square tiles along the street at the ground's height (track frame: x = -z, z = x)
+    for(let s=0;s<=P.len;s+=2){
+      const a=P.at(s);if(Math.hypot(a.x,a.z)>300||skip(a.x,a.z))continue
+      const hw=Math.min(w,8)/2,yy=ground.height(a.x,a.z)
+      floor(-a.z-hw,a.x-hw,-a.z+hw,a.x+hw,yy)
+    }
   }
   // the guard fence along the north-bank road above the gorge (white posts and two rails)
   {

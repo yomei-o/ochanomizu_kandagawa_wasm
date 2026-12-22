@@ -23,7 +23,8 @@ log(`${pos.length/9} triangles`)
 
 // Sky panorama (RGBE) as floats.
 // The day panorama with the baked clouds (build/clouds.sh), as the WASM page lights with.
-const sk=readFileSync(resolve(here,process.env.SEASON==='winter'?'../docs/sky_overcast.bin':'../assets/sky/sky_summer_2k.bin'))
+const SKY=process.env.SKY??'overcast'
+const sk=readFileSync(resolve(here,`../docs/data/sky_${SKY}.bin`))
 const skyW=sk.readUInt32LE(4),skyH=sk.readUInt32LE(8)
 const sky=new SharedArrayBuffer(skyW*skyH*12),sf=new Float32Array(sky)
 let best=0,at=0
@@ -36,13 +37,13 @@ const uSun=((at%skyW)+.5)/skyW
 let elevSun=(.5-(Math.floor(at/skyW)+.5)/skyH)*Math.PI
 const share=a=>{const s=new SharedArrayBuffer(a.byteLength);new Uint8Array(s).set(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));return s}
 const posS=share(pos),albS=share(alb)
-const G={u0:-112,v0:-42,y0:-.5,nu:146,nv:66,ny:12,pu:1.25,pv:1.25,py:1.0}
-const sunL=Math.hypot(-.748,.407,.524),sun=[-.748/sunL,.407/sunL,.524/sunL]
+const {GI:G}=frame
+const S0=SKY==='clear'?[-.55,.42,.72]:[-.45,.75,.48],sunL=Math.hypot(...S0),sun=S0.map(v=>v/sunL)
 // SEASON=winter: the overcast snow era (src/scene.cpp 'snow'), written to gi_winter.bin.
-const WINTER=process.env.SEASON==='winter'
-if(WINTER)elevSun=Math.asin(sun[1])   // an overcast sky has no sun to line up: no tilt
-const P={...G,D:[.7883,.6153],N:[.6153,-.7883],sun,sunE:WINTER?[1.4,1.4,1.45]:[10.8,8.9,6.6],skyGain:WINTER?1.5:1.38,uSun,elevSun,
-  rays:Number(process.env.RAYS??48),ambient:[1.9,2.05,2.3]}
+const WINTER=true   // the engine finds no sun in our panoramas: never tilt them
+if(WINTER)elevSun=Math.asin(sun[1])   // an overcast sky has no sun to line up: no tilt   // an overcast sky has no sun to line up: no tilt
+const P={...G,D:[1,0],N:[0,-1],sun,sunE:SKY==='clear'?[9.5,8.4,6.9]:[1.1,1.05,1.0],skyGain:SKY==='clear'?1.3:1.15,uSun:.5,elevSun,
+  rays:Number(process.env.RAYS??24),ambient:[1.9,2.05,2.3]}
 const total=G.nu*G.nv*G.ny
 async function pass(n,prev){
   const out=new SharedArrayBuffer(total*18*4),counter=new SharedArrayBuffer(4)
@@ -73,7 +74,7 @@ for(let it=0;it<6;it++)for(let k=0;k<total;k++)if(g[k*18]<0){
 for(let k=0;k<total;k++)if(g[k*18]<0)for(let q=0;q<18;q++)g[k*18+q]=0
 const head=Buffer.alloc(40);head.write('HGI1');head.writeUInt32LE(G.nu,4);head.writeUInt32LE(G.nv,8);head.writeUInt32LE(G.ny,12)
 ;[G.u0,G.v0,G.y0,G.pu,G.pv,G.py].forEach((v,i)=>head.writeFloatLE(v,16+i*4))
-const giOut=WINTER?'gi_winter.bin':'gi.bin'
+const giOut=`gi_${SKY}.bin`
 writeFileSync(resolve(here,'../assets/data/'+giOut),Buffer.concat([head,Buffer.from(g.buffer)]))
 log('assets/data/'+giOut+' written')
 void frame
