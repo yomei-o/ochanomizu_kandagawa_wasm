@@ -45,7 +45,13 @@ export function buildGreen(L:Lines,ground:Ground){
       const b=new T.CylinderGeometry(.03,.07,len,5);b.translate(0,len/2,0)
       trunks.push(place(b,t.x,y+t.h*.45,t.z,1,1,1,-a,-Math.atan2(reach,t.h*up-t.h*.45)))
       const cw=t.w*(.3+r()*.3),ch=t.h*(.12+r()*.14)
-      leafy(tgt,r,bx,by-ch*.3,bz,cw,ch,cw*(.7+r()*.5))
+      // autumn crowns are thinning: keep a share of the cards, the twigs show
+      const tmp:T.BufferGeometry[][]=[[],[],[],[]]
+      leafy(tmp,r,bx,by-ch*.3,bz,cw,ch,cw*(.7+r()*.5))
+      const keep=t.tone==='autumn'?.35:.75
+      tmp.forEach((l,i)=>{for(const q of l)if(r()<keep)tgt[i].push(q)})
+      for(let q=0;q<4;q++){const tw=new T.CylinderGeometry(.012,.025,cw*.6,4);tw.translate(0,cw*.3,0)
+        trunks.push(place(tw,bx,by-ch*.2,bz,1,1,1,r()*6.28,(r()-.5)*2.2))}
     }
   }
   const g=new T.Group()

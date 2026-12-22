@@ -251,7 +251,7 @@ export function faceOf(p:Path,side:number,top:(s:number)=>number,batter:number):
 }
 
 export const WATER_MAT=()=>{
-  const m=new T.MeshStandardMaterial({color:0x27302a,roughness:.04,metalness:0})
+  const m=new T.MeshStandardMaterial({color:0x232a1b,roughness:.04,metalness:0})
   m.userData.water=true;m.name='water'
   return m
 }
@@ -293,10 +293,10 @@ export function buildCanyon(L:Lines,B:Banks){
   {
     const fS0=faceOf(L.riverS,-1,B.south,1.6),list:T.BufferGeometry[]=[]
     for(let s=L.riverS.project(-30,0).s;s<L.riverS.project(215,100).s;s+=5.5){
-      const a=fS0(s,0),b=fS0(s,1)
-      const mid=a.p.clone().add(b.p).multiplyScalar(.5).addScaledVector(a.n,.3)
+      const a=fS0(s,0),b=fS0(s,.86)
+      const mid=a.p.clone().add(b.p).multiplyScalar(.5).addScaledVector(a.n,.12)
       const len=a.p.distanceTo(b.p)
-      const bx=new T.BoxGeometry(.75,len,.7)
+      const bx=new T.BoxGeometry(1.1,len,.45)
       const up=b.p.clone().sub(a.p).normalize()
       const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(up,a.n).normalize(),up,a.n))
       bx.applyQuaternion(q);bx.translate(mid.x,mid.y,mid.z)

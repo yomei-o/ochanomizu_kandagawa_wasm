@@ -219,8 +219,9 @@ export function timetable(L:Lines):{runs:Run[],period:number}{
   const runs:Run[]=[
     {kind:'maru',path:mW,y:()=>MARU,cars:6,len:18,gap:.5,visible:s=>s>mWs-16&&s<mWn+16,head:maruW},
     {kind:'maru',path:mE,y:()=>MARU,cars:6,len:18,gap:.5,visible:s=>s>mEn-16&&s<mEs+16,head:maruE},
-    // Chuo rapid eastbound: stopped at platform 4 at t=0, leaves at t=15
-    {kind:'chuo',path:cE,y:jy(cE),cars:10,len:20,gap:.5,head:stopping(sx(cE,-420),sx(cE,64),sx(cE,1200),16,1.0,-30,45)},
+    // Chuo rapid eastbound: left platform 4 at t=-20, pulling away east along the gorge at t=0 (the
+    // platform by the river clear, as in the photo)
+    {kind:'chuo',path:cE,y:jy(cE),cars:10,len:20,gap:.5,head:stopping(sx(cE,-420),sx(cE,64),sx(cE,1200),16,1.0,-70,50)},
     // Chuo rapid westbound: from the brick viaduct, stops at platform 1 (t=55..90)
     {kind:'chuo',path:cW,y:jy(cW),cars:10,len:20,gap:.5,head:stopping(sxR(cW,900),sxR(cW,-128),sxR(cW,-700),16,1.0,55,35)},
     // Chuo-Sobu local eastbound: left the station at t=-27, over the river and the arch at t=0

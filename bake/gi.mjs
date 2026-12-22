@@ -1,8 +1,8 @@
 // node gi.mjs — bake indirect light for the station area (two bounces) into
 // assets/data/gi.bin, on all cores. Units are the WASM renderer's ('day' era):
 // sun irradiance (10.8, 8.9, 6.6), sky = the summer panorama x 1.38.
-// gi.bin: 'HGI1', u32 nu nv ny, f32 u0 v0 y0 pu pv py, then
-//   float32 [iy][iv][iu][face 6][rgb]  (radiance-equivalent: irradiance / pi; -1 = inside a solid)
+// gi_<sky>.bin: 'HGI2', u32 nu nv ny, f32 u0 v0 y0 pu pv py, then
+//   float16 [iy][iv][iu][face 6][rgb]  (radiance-equivalent: irradiance / pi; -1 = inside a solid)
 import { build } from 'esbuild'
 import { Worker } from 'node:worker_threads'
 import { resolve, dirname } from 'node:path'
@@ -72,9 +72,14 @@ for(let it=0;it<6;it++)for(let k=0;k<total;k++)if(g[k*18]<0){
   if(c)for(let q=0;q<18;q++)g[k*18+q]=acc[q]/c*(it===5?1:1)
 }
 for(let k=0;k<total;k++)if(g[k*18]<0)for(let q=0;q<18;q++)g[k*18+q]=0
-const head=Buffer.alloc(40);head.write('HGI1');head.writeUInt32LE(G.nu,4);head.writeUInt32LE(G.nv,8);head.writeUInt32LE(G.ny,12)
+const head=Buffer.alloc(40);head.write('HGI2');head.writeUInt32LE(G.nu,4);head.writeUInt32LE(G.nv,8);head.writeUInt32LE(G.ny,12)
 ;[G.u0,G.v0,G.y0,G.pu,G.pv,G.py].forEach((v,i)=>head.writeFloatLE(v,16+i*4))
 const giOut=`gi_${SKY}.bin`
-writeFileSync(resolve(here,'../assets/data/'+giOut),Buffer.concat([head,Buffer.from(g.buffer)]))
+// half floats (HGI2): the same values at half the size
+const half=new Uint16Array(g.length)
+{const f=new Float32Array(1),u=new Uint32Array(f.buffer)
+ for(let i=0;i<g.length;i++){f[0]=g[i];const x=u[0],sgn=(x>>>16)&0x8000;let e=((x>>>23)&255)-127+15,m=x&0x7fffff
+  if(e<=0){half[i]=sgn;continue}if(e>=31){half[i]=sgn|0x7bff;continue}half[i]=sgn|Math.min(0x7bff,(e<<10)+((m+0x1000)>>>13))}}
+writeFileSync(resolve(here,'../assets/data/'+giOut),Buffer.concat([head,Buffer.from(half.buffer)]))
 log('assets/data/'+giOut+' written')
 void frame

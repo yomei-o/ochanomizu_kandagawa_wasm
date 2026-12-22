@@ -7,7 +7,7 @@ import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
 import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise } from './canyon'
 import { PLAT, WATER } from './frame'
-import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt } from '../scene/kit'
+import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt, siding, worldUV } from '../scene/kit'
 
 const sx=(p:Path,x:number)=>{   // arc length where the path passes x (paths run eastward)
   let lo=0,hi=p.len
@@ -169,7 +169,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
       put(acc,m.yellow,boxAt(.3,.02,len-1,t.x,PLAT+.012,t.z,ry))
     }
     // canopy: columns on the centre line, a shallow roof, lamps under it
-    const cu0=u0+4,cu1=Math.min(u1-4,u0+150)
+    const cu0=u0+3,cu1=u1-3
     for(let u=cu0;u<=cu1;u+=9){
       const c=at(u,(v0+v1)/2)
       put(acc,m.column,boxAt(.3,3.4,.3,c.x,PLAT+1.7,c.z,ry))
@@ -178,11 +178,20 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
       // bench and a vending-machine-like box every other bay (no brands)
       if(Math.round(u/9)%3===0){const b=at(u+3,(v0+v1)/2);put(acc,m.red,boxAt(.5,.45,1.8,b.x,PLAT+.23,b.z,ry))}
     }
-    const c=at((cu0+cu1)/2,(v0+v1)/2)
-    put(acc,m.canopyRoof,boxAt(w-.2,.12,cu1-cu0+3,c.x,PLAT+3.6,c.z,ry,0,0))
-    for(const sv of [-(w-.2)/2,(w-.2)/2]){const e=at((cu0+cu1)/2,(v0+v1)/2+sv);put(acc,m.steel,boxAt(.12,.45,cu1-cu0+3,e.x,PLAT+3.45,e.z,ry))}
-    put(acc,m.canopyUnder,boxAt(w-.4,.04,cu1-cu0+2.8,c.x,PLAT+3.48,c.z,ry))
+    const c=at((cu0+cu1)/2,(v0+v1)/2),L2=cu1-cu0+3
+    // the roof: two halves of ribbed grey sheet falling gently to a gutter over the columns,
+    // steel fascias at the eaves, a pale ceiling under it
+    const roofM=siding('#3e4142',10,{roof:true})
+    for(const sd of [-1,1]){
+      const hw=(w-.1)/2,g2=new T.BoxGeometry(hw,.1,L2);g2.translate(sd*hw/2,0,0);g2.rotateZ(sd*.07);g2.translate(0,PLAT+3.62,0)
+      worldUV(g2,2);g2.rotateY(ry);g2.translate(c.x,0,c.z);put(acc,roofM,g2)
+      const e=at((cu0+cu1)/2,(v0+v1)/2+sd*(w-.1)/2);put(acc,m.steel,boxAt(.1,.38,L2,e.x,PLAT+3.7,e.z,ry))
+    }
+    put(acc,m.canopyUnder,boxAt(w-.4,.04,L2-.2,c.x,PLAT+3.46,c.z,ry))
     for(let u=cu0;u<=cu1;u+=4.5)for(const v of [-w*.22,w*.22]){const q=at(u,(v0+v1)/2+v);put(acc,m.lamp,boxAt(.12,.05,1.2,q.x,PLAT+3.42,q.z,ry))}
+    // hanging boards (blank, white with a dark band) and boards on the columns
+    for(let u=cu0+5;u<=cu1;u+=18){const q=at(u,(v0+v1)/2);put(acc,m.white,boxAt(.08,.45,1.8,q.x,PLAT+2.95,q.z,ry));put(acc,m.dark,boxAt(.09,.1,1.8,q.x,PLAT+3.1,q.z,ry))}
+    for(let u=cu0;u<=cu1;u+=27){const q=at(u,(v0+v1)/2);put(acc,m.yellow,boxAt(.42,1.1,.06,q.x,PLAT+1.9,q.z,ry))}
     void ax
   }
 }

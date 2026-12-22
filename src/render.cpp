@@ -324,7 +324,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         float NdV=std::max(.05f,V.y+nx*V.x+nz*V.z);
         float F=.02f+.98f*std::pow(1-NdV,5.f);
         // the murk scatters little light back; a calm surface reflects strongly in the photos
-        float mir=std::clamp(.22f+F*1.4f,0.f,.75f);
+        float mir=std::clamp(.16f+F*1.3f,0.f,.62f);
         cr=r*a[A_AR]*w*(1-mir);cg=g*a[A_AG]*w*(1-mir);cb=b*a[A_AB]*w*(1-mir);
         float fogF=1-std::exp(-fd2*w*w);
         float* o=&f.color[i*3];
@@ -365,14 +365,14 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               Vec3 Rn=normalize(R);
               float az=std::atan2(Rn.z,Rn.x),el=std::asin(std::clamp(Rn.y,-1.f,1.f));
               float seed=std::floor(P.x*.031f)*7.1f+std::floor(P.z*.029f)*3.7f;
-              float u=az*9.f+seed;int k=(int)std::floor(u);
-              float hb=.04f+.36f*vhash(k,(int)seed)*vhash(k+11,3)+.06f*vhash(k,7);
-              float edge=sstepR(-.015f,.015f,hb-el);
+              float u=az*5.f+seed;int k=(int)std::floor(u);
+              float hb=.03f+.2f*vhash(k,(int)seed)*vhash(k+11,3);
+              float edge=sstepR(-.02f,.02f,hb-el);
               if(edge>0){
-                float lum=.16f+.18f*vhash(k,19);
-                float win=(std::fmod(std::fabs(el*70.f+k),1.f)<.45f)?.7f:1.f;
+                // the reflected blocks: grey, darker low down, a soft gradient (no window grid)
+                float lum=(.2f+.16f*vhash(k,19))*(.75f+.25f*sstepR(-.1f,hb,el));
                 Vec3 sk=c.era->skyUp;
-                Vec3 bld=Vec3(sk.x*lum*1.05f,sk.y*lum,sk.z*lum*.95f)*win;
+                Vec3 bld=Vec3(sk.x*lum*1.04f,sk.y*lum,sk.z*lum*.96f);
                 env=env+(bld-env)*edge;
               }
             }
@@ -1142,7 +1142,7 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           size_t j=(size_t)my*W+mx;
           // the reflected scene seen through the murk: a touch darker, greener
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
-          o[0]+=m[0]*k*.66f;o[1]+=m[1]*k*.72f;o[2]+=m[2]*k*.64f;
+          o[0]+=m[0]*k*.7f;o[1]+=m[1]*k*.74f;o[2]+=m[2]*k*.58f;
         }
       });
     }

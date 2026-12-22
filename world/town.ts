@@ -53,7 +53,8 @@ function facade(kind:Kind,seed:number){
       g.fillRect(x+2,y+3,W/8-4,sh-6)
       if(r()<.06){g.fillStyle='rgba(190,188,178,.35)';g.fillRect(x+2,y+3,W/8-4,(sh-6)*(.3+r()*.5))}
     }
-    for(let f=0;f<4;f++){g.fillStyle='rgba(30,34,38,.5)';g.fillRect(0,f*sh+sh-10,W,7)}
+    // the floor bands: opaque spandrel panels, matt and lighter than the glass
+    for(let f=0;f<4;f++){g.fillStyle='rgb(96,106,112)';g.fillRect(0,f*sh+sh-14,W,12)}
     for(let b=0;b<=8;b++){g.fillStyle='rgba(120,128,134,.55)';g.fillRect(b*W/8-1.5,0,3,H)}
   }else{
     const base=kind==='tile'?'#d8cfbe':kind==='old'?'#d2ccbf':kind==='flats'?'#e6e3dc':'#dcd9d2'
@@ -104,11 +105,11 @@ function facade(kind:Kind,seed:number){
 }
 
 const TONES:Record<Kind,number[]>={
-  glass:[0xb8c4cc,0x9fb8bc,0xb5b5b5,0xb8aa98,0x8da0b8,0xa9b9c0],
-  office:[0xd2cfc6,0xb9b6ae,0xa9a59b,0xc8c0b0,0x9c9a95,0xdad6cc],
-  flats:[0xe0dcd2,0xcfc9bc,0xbdb8ad,0xd8cfbf],
-  old:[0xc4bba8,0xb0a896,0x9f9a8e,0xc9c2b2,0x8f8a80,0xb9ad98],
-  tile:[0xc9bda8,0xb7a58a,0xa8a092,0xd6cdbd,0x8e877b],
+  glass:[0xa8bcbc,0x8fb0b0,0xb0b6b8,0x98a8b8,0x8da0b8,0xa0b4b0],
+  office:[0xd2cfc6,0xb9b6ae,0xa9a59b,0xc8c0b0,0x9c9a95,0xdad6cc,0xa8b0b8,0xbfc6c8],
+  flats:[0xe0dcd2,0xcfc9bc,0xbdb8ad,0xd8cfbf,0xa4b0c0,0xc8b8a8,0xb8c4cc,0xe0d0c0],
+  old:[0xc4bba8,0xb0a896,0x9f9a8e,0xc9c2b2,0x8f8a80,0xb9ad98,0xa8b4bc,0xc0a890,0x9aa4a8],
+  tile:[0xc9bda8,0xb7a58a,0xa8a092,0xd6cdbd,0x8e877b,0xa88c78,0x9c7a64,0xc8b4a0],
 }
 
 export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean}){
@@ -196,6 +197,31 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       extrude(pts,base,top-sb)
       extrude(pts.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]),top-sb,top)
     }else extrude(pts,base,top)
+    // pipes down the face toward the gorge and, on some, an external steel stair
+    if(d<380&&kind!=='glass'&&!b.part&&h<40&&area>40){
+      let best=-1,bi=0
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<5)continue
+        const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
+      if(best>0){
+        const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
+        const cbox=(w:number,hh:number,dd:number,x:number,y:number,z:number,hex:number)=>{
+          const bx=new T.BoxGeometry(w,hh,dd);bx.rotateY(Math.atan2(tx,tz)-Math.PI/2);bx.translate(x,y,z)
+          bx.deleteAttribute('uv');bx.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*2),2))
+          const cc=new T.Color(hex);bx.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*3).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3))
+          clutter.push(bx)}
+        for(const f of [.15+hash(hx,hz,15)*.2,.6+hash(hx,hz,16)*.3]){
+          const px=a[0]+tx*l*f+nx*.18,pz=a[1]+tz*l*f+nz*.18
+          cbox(.12,h,.12,px,y0+h/2,pz,hash(hx,hz,17)<.5?0x8c8c86:0x6e706c)
+        }
+        if(hash(hx,hz,18)<.4&&h<26){
+          // the stair hangs off the end of the face: landings, posts, solid balustrades
+          const ex=a[0]+tx*(l-1.3)+nx*1.0,ez=a[1]+tz*(l-1.3)+nz*1.0,col2=hash(hx,hz,19)<.5?0x6f7a74:0x8a8880
+          const nst=Math.max(1,Math.floor(h/3.1))
+          for(let k=1;k<=nst;k++){const yy=y0+k*3.1;cbox(2.4,.12,1.6,ex,yy,ez,col2);cbox(2.4,1.0,.06,ex+nx*.8,yy+.55,ez+nz*.8,col2)}
+          for(const [u,v] of [[-1.15,-.75],[1.15,-.75],[-1.15,.75],[1.15,.75]])cbox(.1,h,.1,ex+tx*u+nx*v,y0+h/2,ez+tz*u+nz*v,col2)
+        }
+      }
+    }
     // a vertical sign board on the corner facing the gorge (blank boards and abstract marks,
     // no real names), on the older mid-rises near the view
     if(d<480&&h<45&&kind!=='glass'&&!b.part&&hash(hx,hz,12)<.38){
@@ -238,7 +264,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
   }
   const kinds:Kind[]=['glass','office','flats','old','tile']
   kinds.forEach((k,i)=>{for(let v=0;v<3;v++){
-    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7+v*101),roughness:k==='glass'?.12:.85,metalness:k==='glass'?.25:0})
+    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7+v*101),roughness:k==='glass'?.1:.85,metalness:k==='glass'?.1:0})
     m.name='facade_'+k;m.userData.weather=.35
     add(geos[k+v],m)
   }})

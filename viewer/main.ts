@@ -12,6 +12,7 @@ import { placeCars } from '../world/trains'
 import { browserIO } from '../web/io'
 import { base } from '../web/surfaces'
 import { viewDir, WATER } from '../world/frame'
+import { parseGI, applyGI } from '../world/gi'
 
 const params=new URLSearchParams(location.search)
 const status=document.getElementById('status')!
@@ -32,6 +33,47 @@ function skyTexture(b:ArrayBuffer){
   return t
 }
 
+// The backdrop as the WASM page draws it: the baked cloud layer (tools/overcast.cpp) over
+// the sky under it, the panorama above the layer; skyView / skySat as src/scene.cpp.
+async function cloudSky(pano:T.Texture,sun:T.Vector3,name:string,view:number,sat:number){
+  const meta=await (await fetch(`../data/clouds_${name}.json`)).json()
+  const layer=await new T.TextureLoader().loadAsync(`../data/clouds_${name}.webp`)
+  layer.colorSpace=T.NoColorSpace;layer.premultiplyAlpha=false;layer.generateMipmaps=false
+  layer.minFilter=layer.magFilter=T.LinearFilter;layer.wrapS=T.RepeatWrapping
+  const cb=await bin(`../data/clouds_${name}_clear.bin`),dv=new DataView(cb)
+  const qw=dv.getUint32(4,true),qh=dv.getUint32(8,true),q=new Float32Array(cb,12,qw*qh*3)
+  const qa=new Float32Array(qw*qh*4);for(let i=0;i<qw*qh;i++){qa[i*4]=q[i*3];qa[i*4+1]=q[i*3+1];qa[i*4+2]=q[i*3+2];qa[i*4+3]=1}
+  const clear=new T.DataTexture(qa,qw,qh,T.RGBAFormat,T.FloatType)
+  clear.magFilter=clear.minFilter=T.LinearFilter;clear.wrapS=T.RepeatWrapping;clear.needsUpdate=true
+  const m=new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,fog:false,
+    uniforms:{pano:{value:pano},layer:{value:layer},clear:{value:clear},sun:{value:sun},
+      e0:{value:meta.e0},e1:{value:meta.e1},S:{value:meta.scale},view:{value:view},sat:{value:sat}},
+    vertexShader:`varying vec3 vDir;void main(){vDir=(modelMatrix*vec4(position,0.)).xyz;
+      vec4 p=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
+    fragmentShader:`precision highp float;varying vec3 vDir;
+      uniform sampler2D pano,layer,clear;uniform vec3 sun;uniform float e0,e1,S,view,sat;
+      void main(){
+        vec3 d=normalize(vDir);float el=asin(clamp(d.y,-1.,1.));
+        float u=fract(.5+(atan(d.z,d.x)-atan(sun.z,sun.x))/6.2831853);
+        vec3 v=texture2D(pano,vec2(u,.5+el/3.14159265)).rgb;
+        float wt=smoothstep(e1-.06,e1,el);
+        if(d.y>0.&&wt<1.)v=mix(texture2D(clear,vec2(u,1.-el/1.5707963)).rgb,v,wt);
+        if(el>=e0&&el<=e1){
+          float f=(el-e0)/(e1-e0);
+          vec3 c=texture2D(layer,vec2(u,.5+.5*f)).rgb;float a=texture2D(layer,vec2(u,.5*f)).r;
+          float k=1.-wt;
+          v=v*(1.-a*k)+pow(c,vec3(2.2))*S*k;
+        }
+        float l=dot(v,vec3(.2126,.7152,.0722));
+        v=(vec3(l)+(v-vec3(l))*sat)*view;
+        gl_FragColor=vec4(v,1.);
+      }`})
+  const mesh=new T.Mesh(new T.SphereGeometry(8000,64,32),m)
+  mesh.frustumCulled=false;mesh.renderOrder=-1
+  return mesh
+}
+
 async function main(){
   const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
@@ -43,21 +85,28 @@ async function main(){
   document.body.prepend(renderer.domElement)
   say('地形と建物のデータを読み込み中')
   base.path='../'
-  const skyB=await bin('../data/sky_overcast.bin')
+  const SKY=params.get('sky')==='clear'?'clear':'overcast'
+  const skyB=await bin(`../data/sky_${SKY}.bin`)
   const {world,models,timetable}=await loadWorld(browserIO,s=>say('組み立て中: '+s),{normals:true})
   const scene=new T.Scene()
   const sky=skyTexture(skyB)
-  scene.background=sky;scene.environment=sky
-  scene.backgroundIntensity=1;scene.environmentIntensity=1
-  // overcast: a faint, high sun from the south-west through the cloud
-  const sunDir=new T.Vector3(-.45,.75,.48).normalize()
-  const sun=new T.DirectionalLight(0xfff2e0,.6)
+  scene.environment=sky;scene.environmentIntensity=1
+  // overcast: a faint, high sun from the south-west through the cloud (clear: low, bright)
+  const sunDir=SKY==='clear'?new T.Vector3(-.55,.42,.72).normalize():new T.Vector3(-.45,.75,.48).normalize()
+  // the panorama's columns start at the sun's azimuth (u = .5 there): turn the environment to match
+  scene.environmentRotation.set(0,Math.atan2(sunDir.z,sunDir.x),0)
+  const skyDome=await cloudSky(sky,sunDir,SKY,SKY==='clear'?1.35:.62,SKY==='clear'?1.4:1.3)
+  scene.add(skyDome)
+  const sun=new T.DirectionalLight(0xfff2e0,SKY==='clear'?3.2:.6)
   sun.castShadow=true;sun.shadow.mapSize.set(4096,4096)
   const S=220;Object.assign(sun.shadow.camera,{left:-S,right:S,top:S,bottom:-S,near:1,far:1200})
   sun.shadow.bias=-.0004;sun.shadow.normalBias=.06;sun.shadow.radius=6
   scene.add(sun,sun.target)
   scene.fog=new T.FogExp2(0xb8bcc4,.0006)
   scene.add(world)
+  if(params.get('gi')!=='0'){
+    try{const gi=parseGI(await bin(`../data/gi_${SKY}.bin`));console.log('gi materials',applyGI(world,gi,Number(params.get('gis')??.87)))}catch(e){console.warn('no gi',e)}
+  }
   // the river as a mirror (the WASM renderer draws a reflection pass the same way)
   world.traverse(o=>{if(o instanceof T.Mesh&&(o.material as any).userData?.water){
     const rg=o.geometry.clone();rg.translate(0,-WATER,0);rg.rotateX(Math.PI/2)
@@ -130,6 +179,7 @@ async function main(){
     if(animate&&frames>4){tTrain+=dt;placeTrains()}
     const c=camera.position.clone().addScaledVector(f,S*.6)
     sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,500)
+    skyDome.position.copy(camera.position)
     composer.render(dt)
     if(++frames===4){document.body.classList.add('ready');(window as any).__ready=true}
     requestAnimationFrame(frame)

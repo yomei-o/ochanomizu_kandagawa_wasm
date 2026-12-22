@@ -311,13 +311,23 @@ Vec3 Sky::at(Vec3 ray,Vec3 sun,bool tilt) const {
 
 // ---- baked indirect light
 bool loadGI(const uint8_t* data,size_t size,GIGrid& g) {
-  if(size<40||memcmp(data,"HGI1",4))return false;
+  // HGI1: float32 values; HGI2: float16 (bake/gi.mjs)
+  if(size<40||(memcmp(data,"HGI1",4)&&memcmp(data,"HGI2",4)))return false;
+  const bool half=data[3]=='2';
   uint32_t n[3];memcpy(n,data+4,12);
   float f[6];memcpy(f,data+16,24);
   size_t count=(size_t)n[0]*n[1]*n[2]*18;
-  if(size!=40+count*4)return false;
+  if(size!=40+count*(half?2:4))return false;
   g.nu=n[0];g.nv=n[1];g.ny=n[2];g.u0=f[0];g.v0=f[1];g.y0=f[2];g.pu=f[3];g.pv=f[4];g.py=f[5];
-  g.d.resize(count);memcpy(g.d.data(),data+40,count*4);
+  g.d.resize(count);
+  if(half){
+    for(size_t i=0;i<count;i++){
+      uint16_t h;memcpy(&h,data+40+i*2,2);
+      uint32_t sgn=(uint32_t)(h&0x8000)<<16,e=(h>>10)&31,m=h&1023,x;
+      if(e==0)x=sgn;else x=sgn|((e-15+127)<<23)|(m<<13);
+      memcpy(&g.d[i],&x,4);
+    }
+  }else memcpy(g.d.data(),data+40,count*4);
   g.ok=true;
   return true;
 }

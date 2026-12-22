@@ -6,11 +6,12 @@ import * as T from 'three'
 import { D, N } from './frame'
 
 export type GI={nu:number,nv:number,ny:number,u0:number,v0:number,y0:number,pu:number,pv:number,py:number,data:Float32Array}
+function fromHalf(h:Uint16Array){const o=new Float32Array(h.length);for(let i=0;i<h.length;i++)o[i]=T.DataUtils.fromHalfFloat(h[i]);return o}
 export function parseGI(b:ArrayBuffer):GI{
   const dv=new DataView(b)
   const g=(i:number)=>dv.getFloat32(16+i*4,true)
   return {nu:dv.getUint32(4,true),nv:dv.getUint32(8,true),ny:dv.getUint32(12,true),
-    u0:g(0),v0:g(1),y0:g(2),pu:g(3),pv:g(4),py:g(5),data:new Float32Array(b,40)}
+    u0:g(0),v0:g(1),y0:g(2),pu:g(3),pv:g(4),py:g(5),data:new Uint8Array(b,3,1)[0]===50?fromHalf(new Uint16Array(b,40)):new Float32Array(b,40)}
 }
 
 function faceTextures(gi:GI){
