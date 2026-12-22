@@ -54,6 +54,7 @@ int main(int argc,char** argv) {
   if(getenv("TEXINFO"))for(auto& t:scene.textures){double r=0,g=0,b=0;for(uint32_t p:t.mips[0]){r+=p&255;g+=(p>>8)&255;b+=(p>>16)&255;}size_t n=t.mips[0].size();printf("tex %s %dx%d flipY%d srgb%d mean %.0f %.0f %.0f\n",t.name.c_str(),t.w,t.h,t.flipY,t.srgb,r/n,g/n,b/n);}
   printf("%zu clusters, %zu triangles, %zu vertices (%.0f MiB)\n",scene.clusters.size(),scene.triangles,
     scene.vertices,scene.vertices*sizeof(tp::Vtx)/1048576.0);
+  if(getenv("MATINFO"))for(size_t i=0;i<scene.materials.size();i++)printf("mat %zu %s color %.2f %.2f %.2f map %d\n",i,scene.materials[i].info.c_str(),scene.materials[i].color.x,scene.materials[i].color.y,scene.materials[i].color.z,scene.materials[i].map);
   tp::finishScene(scene);
   lap("lit");
   std::vector<tp::CarInst> cars;

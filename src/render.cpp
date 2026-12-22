@@ -14,6 +14,7 @@
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <string>
 
 namespace tp {
 
@@ -94,7 +95,7 @@ struct DrawCtx {
   const float* xm=nullptr;   // a placed car: world = R * local + t (row-major 3x4)
   bool mirror=false;         // the reflection pass: nothing below the water is drawn
   float clipY=-1e9f;
-  bool water=false;float time=0;float waterY=0;
+  bool water=false;float time=0;float waterY=0;int matIndex=-1;bool organic=false;
   float fogDensity;
   bool blend,additive,cutout,depthWrite,basic,useShadow;
   float alphaTest,opacity;
@@ -310,6 +311,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
       }
       float cr,cg,cb;
       if(g_debug==1){float* o=&f.color[i*3];o[0]=r*.18f;o[1]=g*.18f;o[2]=b*.18f;depth[i]=q;f.nrm[i]=0;continue;}
+      if(g_debug==4){if(getenv("TP_PIX")){int px,py;sscanf(getenv("TP_PIX"),"%d,%d",&px,&py);if(px==x&&py==y)fprintf(stderr,"material %d\n",c.matIndex);}}
       if(g_debug==3){float* o=&f.color[i*3];unsigned h=(unsigned)(size_t)c.tex*2654435761u;o[0]=(h&255)/255.f*.3f;o[1]=((h>>8)&255)/255.f*.3f;o[2]=((h>>16)&255)/255.f*.3f;depth[i]=q;f.nrm[i]=0;continue;}
       if(g_debug==2){float* o=&f.color[i*3];o[0]=a[A_AR]*w;o[1]=a[A_AG]*w;o[2]=a[A_AB]*w;depth[i]=q;f.nrm[i]=0;continue;}
       if(c.water){
@@ -322,7 +324,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         float NdV=std::max(.05f,V.y+nx*V.x+nz*V.z);
         float F=.02f+.98f*std::pow(1-NdV,5.f);
         // the murk scatters little light back; a calm surface reflects strongly in the photos
-        float mir=std::clamp(.42f+F*1.6f,0.f,.94f);
+        float mir=std::clamp(.22f+F*1.4f,0.f,.75f);
         cr=r*a[A_AR]*w*(1-mir);cg=g*a[A_AG]*w*(1-mir);cb=b*a[A_AB]*w*(1-mir);
         float fogF=1-std::exp(-fd2*w*w);
         float* o=&f.color[i*3];
@@ -413,7 +415,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         if(!f.waterF.empty())f.waterF[i]=0;
         // For the AO pass: this pixel's indirect light (through the fog) and normal.
         if(!c.basic){
-          float k=(1-fogF)*w;
+          float k=(1-fogF)*w*(c.organic?.5f:1.f);
           float* am=&f.amb[i*3];am[0]=r*a[A_AR]*k;am[1]=g*a[A_AG]*k;am[2]=b*a[A_AB]*k;
           f.nrm[i]=c.xm?carNrm:(v0.v->nrm?v0.v->nrm:1);
         }else f.nrm[i]=0;
@@ -521,7 +523,7 @@ void drawBand(const View& V,Frame& f,int y0,int y1,DrawStats& st,long long* coun
     c.shadow=&e.shadow;
     c.emissive=m.emissive;
     c.fog=e.fog;c.fogDensity=e.fogDensity;c.off=it.off;c.xm=it.xm;
-    c.mirror=V.mirror;c.clipY=V.waterY-.02f;c.water=m.water&&!V.mirror;c.time=V.time;c.waterY=V.waterY;c.cam=cam.pos;
+    c.matIndex=cl.material;c.organic=m.organic;c.mirror=V.mirror;c.clipY=V.waterY-.02f;c.water=m.water&&!V.mirror;c.time=V.time;c.waterY=V.waterY;c.cam=cam.pos;
     c.blend=m.blend();c.additive=(m.flags&M_ADDITIVE)!=0;
     c.cutout=m.cutout()||(c.tex&&c.tex->hasAlpha&&!c.blend&&m.organic);
     c.alphaTest=m.alphaTest>0?m.alphaTest:.5f;
@@ -1030,6 +1032,7 @@ static DrawStats renderView(const Scene& s,int ei,const Camera& cam0,Frame& f,co
     const Cluster& cl=s.clusters[ci];
     const Material& mt=s.materials[cl.material];
     if(mirror&&mt.water)return;
+    {static const char* hm=getenv("TP_HIDEMAT");if(hm){std::string h=std::string(",")+hm+",";if(h.find(","+std::to_string(cl.material)+",")!=std::string::npos)return;}}
     if(!visible(mn,mx))return;
     Vec3 n{std::clamp(cam.pos.x,mn.x,mx.x),std::clamp(cam.pos.y,mn.y,mx.y),std::clamp(cam.pos.z,mn.z,mx.z)};
     Vec3 c=n-cam.pos;
@@ -1119,7 +1122,7 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           size_t j=(size_t)my*W+mx;
           // the reflected scene seen through the murk: a touch darker, greener
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
-          o[0]+=m[0]*k*.86f;o[1]+=m[1]*k*.9f;o[2]+=m[2]*k*.86f;
+          o[0]+=m[0]*k*.66f;o[1]+=m[1]*k*.72f;o[2]+=m[2]*k*.64f;
         }
       });
     }
@@ -1290,7 +1293,8 @@ void tonemap(const Scene& s,int ei,Frame& f) {
   bloom(E,f);
   float exposure=E.exposure,ab=E.grade;
   if(E.autoExposure){
-    float target=std::clamp(std::log(.18f)-meter(f)+E.aeBias*.6931472f,std::log(.05f),std::log(6.f));
+    static const float aeAdj=getenv("TP_AEBIAS")?(float)atof(getenv("TP_AEBIAS")):0.f;
+    float target=std::clamp(std::log(.18f)-meter(f)+(E.aeBias+aeAdj)*.6931472f,std::log(.05f),std::log(6.f));
     if(f.evEra!=ei||f.frameNo==0){f.ev=target;f.evEra=ei;}
     else f.ev+=(target-f.ev)*.06f;
     exposure=std::exp(f.ev);

@@ -9,6 +9,8 @@
 //   assets/data/photo_near.jpg, photo_far.jpg  seamlessphoto, on the same square grids
 // .bin: 'HDEM' u32 n, f32 spacing, f32 half, then n*n float32 (row = z, from -half).
 import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { VectorTile } from '@mapbox/vector-tile'
+import Pbf from 'pbf'
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -92,6 +94,36 @@ async function overpass(q,file){
   }
   writeFileSync(resolve(out,'osm.json'),JSON.stringify(res))
   console.log('osm.json:',res.buildings.length,'buildings',res.rails.length,'rails',res.platforms.length,'platforms',res.water.length,'water ways',res.roads.length,'roads')
+}
+
+// ---- PLATEAU (国土交通省 Project PLATEAU, 東京都23区 2020, CC BY 4.0): building footprints with
+// their measured heights (LiDAR), from the vector tiles Indigo Lab made of the data.
+{
+  const z=16,res=[]
+  const lonOf=(x)=>x/2**z*360-180
+  const latOf=(y)=>{const n=Math.PI-2*Math.PI*y/2**z;return 180/Math.PI*Math.atan(.5*(Math.exp(n)-Math.exp(-n)))}
+  const [x0,y0]=tileOf(35.709,139.752,z),[x1,y1]=tileOf(35.688,139.797,z)
+  const seen=new Set()
+  for(let y=Math.floor(y0);y<=Math.floor(y1);y++)for(let x=Math.floor(x0);x<=Math.floor(x1);x++){
+    const b=await get(`https://indigo-lab.github.io/plateau-tokyo23ku-building-mvt-2020/${z}/${x}/${y}.pbf`,`plateau${z}_${x}_${y}.pbf`)
+    if(!b)continue
+    const t=new VectorTile(new Pbf(new Uint8Array(b)))   // a copy: pbf reads doubles through the whole buffer
+    const l=t.layers.bldg;if(!l)continue
+    for(let i=0;i<l.length;i++){
+      const f=l.feature(i),h=f.properties.measuredHeight,id=f.properties['建物ID']
+      if(!(h>0))continue
+      const rings=f.loadGeometry().map(r=>r.map(p=>{const L=toLocal(latOf(y+p.y/f.extent),lonOf(x+p.x/f.extent));return [Math.round(L[0]*100)/100,Math.round(L[1]*100)/100]}))
+      const key=id+':'+JSON.stringify(rings[0][0])
+      if(seen.has(key))continue
+      seen.add(key)
+      // outer rings only (holes wind the other way)
+      const area=(r)=>{let a=0;for(let k=0;k<r.length-1;k++)a+=r[k][0]*r[k+1][1]-r[k+1][0]*r[k][1];return a}
+      const sgn=Math.sign(area(rings[0]))
+      for(const r of rings)if(r.length>3&&Math.sign(area(r))===sgn){if(r[0][0]!==r[r.length-1][0]||r[0][1]!==r[r.length-1][1])r.push(r[0]);res.push({id,g:r,h:Math.round(h*10)/10})}
+    }
+  }
+  writeFileSync(resolve(out,'plateau.json'),JSON.stringify({buildings:res}))
+  console.log('plateau.json:',res.length,'footprints')
 }
 
 // ---- heights

@@ -21,8 +21,16 @@ export const fbm=(x:number,y:number)=>vnoise(x,y)*.55+vnoise(x*2.1+7,y*2.1+3)*.3
 
 // Rail top heights of the lines (T.P.), by x.
 export const jrRail=(x:number)=>JR-.0006*Math.max(0,x-60)
+// The Chuo-Sobu local climbs east of the station to fly over the Chuo rapid's north track and
+// cross the river high, then on over the green arch toward Akihabara's upper platforms.
+export const sobuRail=(x:number)=>{
+  const j=jrRail(Math.min(x,60))
+  if(x<60)return j
+  if(x<190){const t=(x-60)/130;return j+4.4*t*t*(3-2*t)}
+  return j+4.4+Math.min(3.5,(x-190)*.0075)
+}
 export const MARU=6.3                 // Marunouchi rail top on the bridge and the north bank
-export const MARU_PORTAL_N=4          // x of the north portal (under Hijiri-bashi's east side)
+export const MARU_PORTAL_N=9          // x of the north portal, at Hijiri-bashi's east edge (just out of the photo, bottom-left)
 export const MARU_PORTAL_S=86         // x where the line enters the south bank
 
 export type Banks={
@@ -44,7 +52,7 @@ export function banks(L:Lines,g:Ground):Banks{
     return (s:number)=>{const f=Math.max(0,Math.min(n-1.001,s/2)),i=Math.floor(f);return sm[i]+(sm[i+1]-sm[i])*(f-i)}
   }
   // North: the Marunouchi ledge from the portal to the bridge.
-  const north=table(L.riverN,1,(x,h)=>x<74&&x>-30?4.6:h)
+  const north=table(L.riverN,1,(x,h)=>x<74&&x>MARU_PORTAL_N-6?4.6:h)
   // South: the JR trackbed from the station to the Sobu bridge, then the Chuo viaduct / street.
   const south=table(L.riverS,-1,(x,h)=>x<205?jrRail(x)-.6:x<285?Math.max(h,9.6):h)
   return {north,south}
@@ -95,7 +103,7 @@ export function ivyMat(tone:number,seed=3){
   const key=tone+':'+seed
   let m=ivyMats.get(key)
   if(m)return m
-  const col=new T.Color(tone)
+  const col={r:((tone>>16)&255)/255,g:((tone>>8)&255)/255,b:(tone&255)/255}   // sRGB, as the canvas wants
   m=canvasMat(256,256,(c,w,h)=>{
     const r=random(seed)
     c.clearRect(0,0,w,h)
@@ -280,14 +288,32 @@ export function buildCanyon(L:Lines,B:Banks){
   const sS0=L.riverS.project(-110,-30).s,sS1=L.riverS.project(680,320).s
   g.add(revetment(L.riverN,1,B.north,sN0,sN1,.9,wallN,cap))
   g.add(revetment(L.riverS,-1,B.south,sS0,sS1,1.6,wallS,cap))
+  // The south revetment's concrete buttresses (a rib every 5.5 m, the old wall between them),
+  // the lower part of the north one in dressed stone with a few drain holes.
+  {
+    const fS0=faceOf(L.riverS,-1,B.south,1.6),list:T.BufferGeometry[]=[]
+    for(let s=L.riverS.project(-30,0).s;s<L.riverS.project(215,100).s;s+=5.5){
+      const a=fS0(s,0),b=fS0(s,1)
+      const mid=a.p.clone().add(b.p).multiplyScalar(.5).addScaledVector(a.n,.3)
+      const len=a.p.distanceTo(b.p)
+      const bx=new T.BoxGeometry(.75,len,.7)
+      const up=b.p.clone().sub(a.p).normalize()
+      const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(up,a.n).normalize(),up,a.n))
+      bx.applyQuaternion(q);bx.translate(mid.x,mid.y,mid.z)
+      const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4,p2.getY(i)/4)
+      list.push(bx.toNonIndexed())
+    }
+    mergeInto(g,wallS,list)
+  }
   // Ivy: dense on the south (station) bank, patchy on the north.
-  const tones=[0x1d3214,0x34561f,0x4f7a2c,0x7c8a34]
+  const tones=[0x3a5621,0x557a2a,0x7da23a,0xa6aa48]
   const iv:T.BufferGeometry[][]=[[],[],[],[]]
   const fS=faceOf(L.riverS,-1,B.south,1.6),fN=faceOf(L.riverN,1,B.north,.9)
-  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.74,seed:5,drape:.5})
+  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6})
   ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6})
   ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3})
   ivyCover(iv,fN,L.riverN.project(80,15).s,L.riverN.project(560,290).s,{cover:.38,seed:8,density:1.8})
+  console.log('ivy cards',iv.map(l=>l.length).join(' '))
   iv.forEach((list,i)=>mergeInto(g,ivyMat(tones[i],3+i),list))
   g.traverse(o=>{if(o instanceof T.Mesh){o.receiveShadow=true;o.castShadow=true}})
   return g

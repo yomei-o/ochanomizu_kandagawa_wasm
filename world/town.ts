@@ -65,7 +65,7 @@ function facade(kind:Kind,seed:number){
 }
 
 const TONES:Record<Kind,number[]>={
-  glass:[0x6d7f8c,0x5a6874,0x83939c,0x4a5560,0x75848a],
+  glass:[0x3c4a55,0x34434c,0x485862,0x2c3840,0x40505a],
   office:[0xd2cfc6,0xb9b6ae,0xa9a59b,0xc8c0b0,0x9c9a95,0xdad6cc],
   flats:[0xe0dcd2,0xcfc9bc,0xbdb8ad,0xd8cfbf],
   old:[0xc4bba8,0xb0a896,0x9f9a8e,0xc9c2b2,0x8f8a80,0xb9ad98],
@@ -104,7 +104,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     }
     const minH=b.mh??(b.ml?b.ml*3.35:0)
     if(h-minH<1)continue
-    const kind:Kind=h>55?(hr<.8?'glass':'office'):h>28?(hr<.3?'glass':hr<.75?'office':'flats'):area<200?(hr<.55?'old':hr<.8?'tile':'flats'):(hr<.4?'office':hr<.7?'tile':hr<.85?'flats':'old')
+    const kind:Kind=h>85?'glass':h>55?(hr<.8?'glass':'office'):h>28?(hr<.3?'glass':hr<.75?'office':'flats'):area<200?(hr<.55?'old':hr<.8?'tile':'flats'):(hr<.4?'office':hr<.7?'tile':hr<.85?'flats':'old')
     const shape=new T.Shape()
     const pts=ring.slice(0,-1)
     if(ringArea(ring)<0)pts.reverse()

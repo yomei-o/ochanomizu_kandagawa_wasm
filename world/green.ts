@@ -15,9 +15,9 @@ export function buildGreen(L:Lines,ground:Ground){
   const trees:Tree[]=[]
   // the road along the north bank (外堀通り): zelkova and ginkgo, some turning
   const road=L.riverN.offset(19,2)
-  for(let s=road.project(-60,-50).s;s<road.project(330,120).s;s+=9+r()*5){
+  for(let s=road.project(-60,-50).s;s<road.project(330,120).s;s+=13+r()*9){
     const a=road.at(s)
-    trees.push({x:a.x,z:a.z,h:7+r()*5,w:3+r()*2.5,tone:r()<.35?'autumn':'green'})
+    trees.push({x:a.x,z:a.z,h:6+r()*4,w:2.2+r()*1.6,tone:r()<.35?'autumn':'green'})
   }
   // the slope between the Marunouchi tracks and the road: shrubs and small trees
   const slope=L.maruB.offset(7,2)
@@ -34,9 +34,19 @@ export function buildGreen(L:Lines,ground:Ground){
   for(const t of trees){
     const y=t.x>-12&&t.x<82&&t.h<7?MARU-.4+Math.max(0,ground.height(t.x,t.z)-MARU)*.5:ground.height(t.x,t.z)
     trunks.push(place(tr,t.x,y,t.z,1.6,t.h*.55,1.6))
-    for(let k=0;k<3;k++){const b=new T.CylinderGeometry(.04,.07,t.w*.6,5);b.translate(0,t.w*.3,0);trunks.push(place(b,t.x,y+t.h*.45,t.z,1,1,1,r()*6.28,.7+r()*.4))}
     const tgt=t.tone==='autumn'?outA:out
-    leafy(tgt,r,t.x,y+t.h*.35,t.z,t.w*1.9,t.h*.7,t.w*1.9)
+    // a crown of several clumps at the ends of the main branches (an irregular outline
+    // with sky between, not a ball), and a few branches showing
+    const nb=4+Math.floor(r()*4)
+    for(let k=0;k<nb;k++){
+      const a=r()*6.283,up=.45+r()*.45,reach=t.w*(.35+r()*.6)
+      const bx=t.x+Math.cos(a)*reach,bz=t.z+Math.sin(a)*reach,by=y+t.h*up
+      const len=Math.hypot(reach,t.h*up-t.h*.45)
+      const b=new T.CylinderGeometry(.03,.07,len,5);b.translate(0,len/2,0)
+      trunks.push(place(b,t.x,y+t.h*.45,t.z,1,1,1,-a,-Math.atan2(reach,t.h*up-t.h*.45)))
+      const cw=t.w*(.5+r()*.45),ch=t.h*(.18+r()*.2)
+      leafy(tgt,r,bx,by-ch*.3,bz,cw,ch,cw*(.7+r()*.5))
+    }
   }
   const g=new T.Group()
   const greens=[0x1f3818,0x355a22,0x4d7a2e,0x6b8a36],autumns=[0x5a3a1a,0x8a5524,0xb07a30,0x9a8a3a]

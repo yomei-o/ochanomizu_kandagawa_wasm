@@ -480,7 +480,7 @@ export function leafMat(tone:number,kind:'needle'|'leaf'='leaf'){
     const r=random(kind==='needle'?5:9)
     m=canvasMat(128,128,(c,w,h)=>{
       c.clearRect(0,0,w,h)
-      const col=new T.Color(tone)
+      const col={r:((tone>>16)&255)/255,g:((tone>>8)&255)/255,b:(tone&255)/255}   // sRGB, as the canvas wants
       const shade=(k:number)=>`rgb(${Math.min(255,col.r*255*k)|0},${Math.min(255,col.g*255*k)|0},${Math.min(255,col.b*255*k)|0})`
       if(kind==='needle'){
         // tufts of needles radiating from small centres

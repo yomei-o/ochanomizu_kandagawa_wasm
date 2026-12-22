@@ -5,7 +5,7 @@ import * as T from 'three'
 import { loadSurfaces, record, walkways, obstacles, setSeason } from '../scene/kit'
 import { Ground, parseDem, buildGround, processPhoto } from './ground'
 import { lines, type Osm, type Lines } from './osm'
-import { banks, canyonHole, buildCanyon, jrRail, MARU } from './canyon'
+import { banks, canyonHole, buildCanyon, jrRail, MARU, MARU_PORTAL_N } from './canyon'
 import { buildRail } from './rail'
 import { buildTown } from './town'
 import { buildBridge } from './bridge'
@@ -32,7 +32,7 @@ function override(L:Lines){
         if(c.lat>-4&&c.dist<60)return jrRail(x)-.6
       }
     }
-    if(x>-12&&x<82){
+    if(x>MARU_PORTAL_N-2&&x<82){
       const n=L.riverN.project(x,z)
       if(n.lat>0&&n.dist<40){
         const b=L.maruB.project(x,z)
@@ -45,8 +45,8 @@ function override(L:Lines){
 
 export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{},opts:{normals?:boolean,detail?:number}={}){
   setSeason('summer')
-  const [nearB,farB,osm,nearP,farP]=await Promise.all([
-    io.bin('dem_near.bin'),io.bin('dem_far.bin'),io.json('osm.json') as Promise<Osm>,io.image('photo_near.jpg'),io.image('photo_far.jpg')])
+  const [nearB,farB,osm,plateau,nearP,farP]=await Promise.all([
+    io.bin('dem_near.bin'),io.bin('dem_far.bin'),io.json('osm.json') as Promise<Osm>,io.json('plateau.json'),io.image('photo_near.jpg'),io.image('photo_far.jpg')])
   await loadSurfaces(io.texture,opts.normals)
   walkways.length=0;obstacles.length=0
   record(true)
@@ -62,13 +62,15 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   world.add(buildGround(ground,processPhoto(nearP,640,ground),processPhoto(farP,5000,ground),opts.detail??1))
   await step('ground')
   world.add(buildCanyon(L,B))
-  world.add(buildRail(L))
+  world.add(buildRail(L,(x,z)=>ground.height(x,z)))
   world.add(buildBridge())
   await step('rail')
   // OSM buildings: everything within 450 m, and the view east to 2.5 km
   const keep=(x:number,z:number)=>Math.hypot(x,z)<450||(x>0&&Math.abs(Math.atan2(z,x)-.35)<.75)
   const skip=(x:number,z:number)=>hole(x,z)
-  world.add(buildTown(osm.buildings,ground,skip,{radius:2600,keep}))
+  // PLATEAU footprints with their measured heights (all of them), OSM where PLATEAU has none
+  const pb=(plateau.buildings as {id:string,g:[number,number][],h:number}[]).map((b,i)=>({id:-1-i,g:b.g,h:b.h,lv:null,mh:null,ml:null,part:false,k:'yes'}))
+  world.add(buildTown(pb,ground,skip,{radius:2600,keep}))
   world.add(buildGreen(L,ground))
   record(false)
   await step('town')

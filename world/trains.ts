@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { random } from '../scene/kit'
 import type { Path } from './path'
 import type { Lines } from './osm'
-import { jrRail, MARU } from './canyon'
+import { jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S } from './canyon'
 
 export type CarModel={name:string,kind:'chuo'|'sobu'|'maru',cab:boolean,len:number,group:T.Group}
 
@@ -104,7 +104,7 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
   const len=kind==='maru'?18:20,w=kind==='maru'?2.78:2.95,g=new T.Group()
   const body=m('side'+kind+cab,()=>{const x=new T.MeshStandardMaterial({map:sideTexture(kind,cab),roughness:kind==='maru'?.35:.3,metalness:kind==='maru'?.1:.6});x.userData.clean=true;return x})
   const front=m('front'+kind,()=>{const x=new T.MeshStandardMaterial({map:frontTexture(kind),roughness:.35,metalness:.2});x.userData.clean=true;return x})
-  const roof=m('roof'+kind,()=>new T.MeshStandardMaterial({color:kind==='maru'?0x8a8c8c:0x7d807f,roughness:.6,metalness:.4}))
+  const roof=m('roof'+kind,()=>new T.MeshStandardMaterial({color:kind==='maru'?0x55585a:0x6a6d6d,roughness:.7,metalness:.3}))
   const under=m('under',()=>new T.MeshStandardMaterial({color:0x26282a,roughness:.8,metalness:.3}))
   const wheel=m('wheel',()=>new T.MeshStandardMaterial({color:0x3a3430,roughness:.6,metalness:.6}))
   const pant=m('pant',()=>new T.MeshStandardMaterial({color:0x4a4d4f,roughness:.5,metalness:.6}))
@@ -155,7 +155,7 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
     }
   }
   // AC units and pantograph (on some JR cars)
-  add(roof,new T.BoxGeometry(1.8,.38,3.6).translate(0,3.95,kind==='maru'?0:-4))
+  add(roof,new T.BoxGeometry(1.8,.3,3.6).translate(0,3.9,kind==='maru'?0:-4))
   if(kind!=='maru')add(roof,new T.BoxGeometry(1.8,.38,3.6).translate(0,3.95,4))
   if(kind!=='maru'&&!cab){
     add(pant,new T.BoxGeometry(1.6,.08,.9).translate(0,4.05,-6.5))
@@ -177,6 +177,7 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
 
 // ---- timetable
 export type Run={kind:'chuo'|'sobu'|'maru',path:Path,y:(s:number)=>number,cars:number,len:number,gap:number,
+  visible?:(s:number)=>boolean,   // cars deep in a tunnel are not drawn
   head:(t:number)=>number|null}   // arc length of the front at time t, or null (not in view)
 
 // Accelerate/brake profile: position along a run that stops at sStop for `dwell` seconds.
@@ -188,26 +189,42 @@ function stopping(sIn:number,sStop:number,sOut:number,v:number,a:number,tArr:num
     if(u< -tBrake){const s=sStop-dBrake+(u+tBrake)*v;return s<sIn?null:s}
     if(u<0){const q=u+tBrake;return sStop-dBrake+v*q-.5*a*q*q}
     if(u<dwell)return sStop
-    const q=u-dwell,s=sStop+.5*a*q*q
+    // pull away, accelerating to 22 m/s
+    const q=u-dwell,vm=22,tq=vm/a
+    const s=q<tq?sStop+.5*a*q*q:sStop+.5*a*tq*tq+vm*(q-tq)
     return s>sOut?null:s
   }
 }
 
+// Both directions on every line, each on its own track (left-hand running, as in Japan:
+// eastbound on the north track of each pair). Every train comes round once a period; t = 0 (and
+// every period after) is the photos' moment, with all three lines in view (T jumps there).
 export function timetable(L:Lines):{runs:Run[],period:number}{
-  const period=100
+  const period=150
   const sx=(p:Path,x:number)=>{let lo=0,hi=p.len;for(let k=0;k<40;k++){const mm=(lo+hi)/2;if(p.at(mm).x<x)lo=mm;else hi=mm}return (lo+hi)/2}
-  const maru=L.maruB.reversed()   // heading north-west, out of the south portal toward Hongo
   const sxR=(p:Path,x:number)=>{let lo=0,hi=p.len;for(let k=0;k<40;k++){const mm=(lo+hi)/2;if(p.at(mm).x>x)lo=mm;else hi=mm}return (lo+hi)/2}
-  const mHead0=sxR(maru,40)        // photo: the front car just past the bridge, on the north bank
+  // Marunouchi: westbound (to Ikebukuro) on the south track out of the south portal (just left
+  // Ochanomizu station: gathering speed); eastbound (to Ogikubo via Tokyo) on the north track,
+  // braking for the station beyond the south portal.
+  const mW=L.maruA.reversed(),mE=L.maruB
+  const mWn=sxR(mW,MARU_PORTAL_N),mWs=sxR(mW,MARU_PORTAL_S),mEn=sx(mE,MARU_PORTAL_N),mEs=sx(mE,MARU_PORTAL_S)
+  const mW0=sxR(mW,50)            // photo: the front car just past the bridge, on the north bank
+  const maruW=(t:number)=>{const u=t+3.2,s=mW0+(u>0?8*u+.12*u*u:8*u);return s<mWs-150||s>mWn+150?null:s}   // ~8 -> 13 m/s
+  const maruE=(t:number)=>{const u=t-62,s=mEn+(u<0?12*u:12*u-.1*u*u);return s<mEn-30||s>mEs+150?null:s}
+  // JR: stop at Ochanomizu's platforms (heads at the platform ends), 25-45 s dwell
+  const cE=L.chuoN,cW=L.chuoS.reversed(),sE=L.sobuA,sW=L.sobuB.reversed()
+  const jy=(P:Path)=>(s:number)=>jrRail(P.at(s).x),sy=(P:Path)=>(s:number)=>sobuRail(P.at(s).x)
   const runs:Run[]=[
-    // Marunouchi: 6 cars, 11 m/s steady through the open section
-    {kind:'maru',path:maru,y:()=>MARU,cars:6,len:18,gap:.5,head:t=>{const s=mHead0+11*(t-0);return s<mHead0-140||s>mHead0+260?null:s}},
-    // Chuo rapid eastbound (north track): stopped at the platform at t=0, leaves at t=16
-    {kind:'chuo',path:L.chuoN,y:s=>jrRail(L.chuoN.at(s).x),cars:10,len:20,gap:.5,
-      head:stopping(sx(L.chuoN,-260),sx(L.chuoN,64),sx(L.chuoN,900),16,1.0,-30,46)},
-    // Chuo-Sobu local eastbound: left the station, crossing the river toward the arch at t=0
-    {kind:'sobu',path:L.sobuA,y:s=>jrRail(L.sobuA.at(s).x),cars:10,len:20,gap:.5,
-      head:stopping(sx(L.sobuA,-260),sx(L.sobuA,62),sx(L.sobuA,1200),16,.9,-52,25)},
+    {kind:'maru',path:mW,y:()=>MARU,cars:6,len:18,gap:.5,visible:s=>s>mWs-16&&s<mWn+16,head:maruW},
+    {kind:'maru',path:mE,y:()=>MARU,cars:6,len:18,gap:.5,visible:s=>s>mEn-16&&s<mEs+16,head:maruE},
+    // Chuo rapid eastbound: stopped at platform 4 at t=0, leaves at t=15
+    {kind:'chuo',path:cE,y:jy(cE),cars:10,len:20,gap:.5,head:stopping(sx(cE,-420),sx(cE,64),sx(cE,1200),16,1.0,-30,45)},
+    // Chuo rapid westbound: from the brick viaduct, stops at platform 1 (t=55..90)
+    {kind:'chuo',path:cW,y:jy(cW),cars:10,len:20,gap:.5,head:stopping(sxR(cW,900),sxR(cW,-128),sxR(cW,-700),16,1.0,55,35)},
+    // Chuo-Sobu local eastbound: left the station at t=-27, over the river and the arch at t=0
+    {kind:'sobu',path:sE,y:sy(sE),cars:10,len:20,gap:.5,head:stopping(sx(sE,-420),sx(sE,62),sx(sE,1500),16,.9,-52,25)},
+    // Chuo-Sobu local westbound: down from the arch, over the river, stops at platform 2 (t=100)
+    {kind:'sobu',path:sW,y:sy(sW),cars:10,len:20,gap:.5,head:stopping(sxR(sW,1100),sxR(sW,-128),sxR(sW,-700),15,.9,100,30)},
   ]
   return {runs,period}
 }
@@ -218,14 +235,15 @@ export type CarPlace={kind:'chuo'|'sobu'|'maru',cab:boolean,front:boolean,m:T.Ma
 export function placeCars(tt:{runs:Run[],period:number},t:number):CarPlace[]{
   const out:CarPlace[]=[]
   for(const r of tt.runs){
-    // try the current and the previous period (a run may straddle the wrap)
-    let tt0=((t%tt.period)+tt.period)%tt.period
-    if(tt0>tt.period*.8)tt0-=tt.period
+    // this period's train and its neighbours (a run straddles the wrap)
+    const t0=((t%tt.period)+tt.period)%tt.period
+    for(const tt0 of [t0-tt.period,t0,t0+tt.period]){
     const h=r.head(tt0)
     if(h===null)continue
     for(let i=0;i<r.cars;i++){
       const sf=h-i*(r.len+r.gap)-1.6,sb=sf-r.len+3.2     // bogie centres
       if(sb<-50||sf>r.path.len+50)continue
+      if(r.visible&&!r.visible((sf+sb)/2))continue
       const a=r.path.at(sf),b=r.path.at(sb)
       const ya=r.y(sf),yb=r.y(sb)
       const c=new T.Vector3((a.x+b.x)/2,(ya+yb)/2,(a.z+b.z)/2)
@@ -238,6 +256,7 @@ export function placeCars(tt:{runs:Run[],period:number},t:number):CarPlace[]{
       const turn=i===r.cars-1      // the rear cab faces backward
       if(turn)mm.multiply(new T.Matrix4().makeRotationY(Math.PI))
       out.push({kind:r.kind,cab:cabEnd,front:i===0,m:mm})
+    }
     }
   }
   return out

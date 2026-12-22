@@ -3,5 +3,6 @@
 set -e
 cd "$(dirname "$0")/.."
 (cd bake && [ -d node_modules ] || npm ci)
-(cd bake && node sky.mjs ../docs/data && node assets.mjs && node web.mjs && node viewer.mjs)
+sh build/sky.sh
+(cd bake && node assets.mjs && node web.mjs && node viewer.mjs)
 sh build/wasm.sh

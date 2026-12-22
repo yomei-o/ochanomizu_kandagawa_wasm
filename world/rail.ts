@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
-import { mergeInto, jrRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise } from './canyon'
+import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise } from './canyon'
 import { PLAT, WATER } from './frame'
 import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt } from '../scene/kit'
 
@@ -48,13 +48,13 @@ const M=()=>({
     const r=random(33);c.fillStyle='#5b3a2e';c.fillRect(0,0,w,h)
     for(let y=0;y<16;y++)for(let x=-1;x<9;x++){const v=r();c.fillStyle=`rgb(${120+v*50|0},${62+v*30|0},${48+v*20|0})`;c.fillRect(x*32+(y%2)*16+1,y*16+1,30,14)}
     paintPatina(c,w,h,{stains:2.5,streaks:2,seed:35})},{repeat:true,rough:.9}),
-  asphalt:walkedAsphalt('#c7bfb0'),
+  asphalt:walkedAsphalt('#bcae98'),
   platSide:concrete('#8d8981'),
   white:mat(0xcfccc3,{rough:.85}),
   yellow:mat(0xc9a23c,{rough:.8}),
-  canopyRoof:mat(0x9a9892,{rough:.6,metal:.3}),
+  canopyRoof:mat(0x4f5152,{rough:.6,metal:.3}),
   canopyUnder:mat(0xd9d6cc,{rough:.8}),
-  column:mat(0xb89b48,{rough:.6,metal:.2}),
+  column:mat(0xd8c98a,{rough:.6,metal:.1}),
   lamp:(()=>{const m=mat(0xfffbef,{emissive:0xfff4dc,glow:1.6,rough:.5});m.userData.clean=true;return m})(),
   red:mat(0x9a3b2c,{rough:.7}),
   dark:mat(0x0c0d0e,{rough:.95}),
@@ -173,12 +173,14 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
     for(let u=cu0;u<=cu1;u+=9){
       const c=at(u,(v0+v1)/2)
       put(acc,m.column,boxAt(.3,3.4,.3,c.x,PLAT+1.7,c.z,ry))
+      put(acc,m.red,boxAt(.34,.5,.34,c.x,PLAT+.25,c.z,ry))
       put(acc,m.steel,boxAt(w-.6,.25,.2,c.x,PLAT+3.35,c.z,ry))
       // bench and a vending-machine-like box every other bay (no brands)
       if(Math.round(u/9)%3===0){const b=at(u+3,(v0+v1)/2);put(acc,m.red,boxAt(.5,.45,1.8,b.x,PLAT+.23,b.z,ry))}
     }
     const c=at((cu0+cu1)/2,(v0+v1)/2)
     put(acc,m.canopyRoof,boxAt(w-.2,.12,cu1-cu0+3,c.x,PLAT+3.6,c.z,ry,0,0))
+    for(const sv of [-(w-.2)/2,(w-.2)/2]){const e=at((cu0+cu1)/2,(v0+v1)/2+sv);put(acc,m.steel,boxAt(.12,.45,cu1-cu0+3,e.x,PLAT+3.45,e.z,ry))}
     put(acc,m.canopyUnder,boxAt(w-.4,.04,cu1-cu0+2.8,c.x,PLAT+3.48,c.z,ry))
     for(let u=cu0;u<=cu1;u+=4.5)for(const v of [-w*.22,w*.22]){const q=at(u,(v0+v1)/2+v);put(acc,m.lamp,boxAt(.12,.05,1.2,q.x,PLAT+3.42,q.z,ry))}
     void ax
@@ -189,7 +191,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
 function marunouchi(acc:Acc,m:Mats,L:Lines){
   const A=L.maruA,B=L.maruB
   // the open section between the portals
-  const a0=sx(A,MARU_PORTAL_N),a1=sx(A,MARU_PORTAL_S),b0=sx(B,MARU_PORTAL_N),b1=sx(B,MARU_PORTAL_S+4)
+  const a0=sx(A,MARU_PORTAL_N)-12,a1=sx(A,MARU_PORTAL_S)+8,b0=sx(B,MARU_PORTAL_N)-12,b1=sx(B,MARU_PORTAL_S+4)+8
   // the bridge span: where the track is over the water
   const mid=new Path(A.pts.map((p,i)=>{const q=B.at(B.project(p[0],p[1]).s);void i;return [(p[0]+q.x)/2,(p[1]+q.z)/2] as P2})).smooth(1.5,3)
   const onBridge=(x:number,z:number)=>{const n=L.riverN.project(x,z),s=L.riverS.project(x,z);return n.lat<.5&&s.lat>-.5}
@@ -230,14 +232,26 @@ function marunouchi(acc:Acc,m:Mats,L:Lines){
     put(acc,m.dark,boxAt(.2,5.2,9,a.x+d.dx*4.5-nx*4.5,MARU+1.4,a.z+d.dz*4.5-nz*4.5,ry))
     put(acc,m.dark,boxAt(9.2,.2,9,a.x+d.dx*4.5,MARU+3.8,a.z+d.dz*4.5,ry))
   }
-  // the north portal, under Hijiri-bashi
+  // the north portal (the line goes back underground toward Hongo): a concrete headwall up
+  // to the road, wing walls along the cutting, the dark tunnel mouth, a railing on top
   {
-    const a=mid.at(sx(mid,MARU_PORTAL_N+1)),d=mid.dir(sx(mid,MARU_PORTAL_N+1)),ry=yawOf(d.dx,d.dz)
+    const sP=sx(mid,MARU_PORTAL_N),a=mid.at(sP),d=mid.dir(sP),ry=yawOf(d.dx,d.dz)
     const nx=d.dz,nz=-d.dx
-    const head=concrete('#8a867e')
-    for(const l of [5.2,-5.2])put(acc,head,boxAt(1.4,6,2.5,a.x+nx*l,MARU+2,a.z+nz*l,ry))
-    put(acc,head,boxAt(12,4.5,2.5,a.x,MARU+6.6,a.z,ry))
-    put(acc,m.dark,boxAt(9.4,6,.2,a.x-d.dx*8,MARU+2,a.z-d.dz*8,ry))
+    const head=concrete('#9a958c'),top=11.6
+    const P=(u:number,l:number)=>({x:a.x+d.dx*u+nx*l,z:a.z+d.dz*u+nz*l})
+    // headwall with the opening (9.6 x 5.4)
+    put(acc,head,place(archGeo(16,top-(MARU-.6),9.6,4.6,.8,1.2,2),a.x,MARU-.6,a.z,ry+Math.PI/2))
+    {const q=P(-.2,0);put(acc,head,boxAt(16.6,.35,1.6,q.x,top+.1,q.z,ry+Math.PI/2))}   // coping
+    // the mouth: dark lining inside, 24 m deep
+    for(const l of [4.9,-4.9]){const q=P(-12.6,l);put(acc,m.dark,boxAt(.3,6,24,q.x,MARU+2.4,q.z,ry))}
+    {const q=P(-12.6,0);put(acc,m.dark,boxAt(10,.3,24,q.x,MARU+5.4,q.z,ry))}
+    {const q=P(-24.5,0);put(acc,m.dark,boxAt(10,6,.3,q.x,MARU+2.4,q.z,ry))}
+    // wing walls stepping down along the cutting, on the north side up to the road
+    for(let k=0;k<4;k++){const q=P(2.5+k*4,6.4);const hh=(top-(MARU-.6))*(1-k*.18);put(acc,head,boxAt(.8,hh,4,q.x,MARU-.6+hh/2,q.z,ry))}
+    // railing on the headwall
+    const rail2=mat(0x55605a,{rough:.6,metal:.4})
+    for(let l=-7.5;l<=7.5;l+=1.5){const q=P(-.2,l);put(acc,rail2,boxAt(.05,1.1,.05,q.x,top+.8,q.z))}
+    {const q=P(-.2,0);put(acc,rail2,boxAt(15.5,.06,.06,q.x,top+1.3,q.z,ry+Math.PI/2))}
   }
 }
 
@@ -245,7 +259,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines){
 function sobuStructures(acc:Acc,m:Mats,L:Lines){
   const A=L.sobuA,B=L.sobuB
   const mid=new Path(A.pts.map(p=>{const q=B.at(B.project(p[0],p[1]).s);return [(p[0]+q.x)/2,(p[1]+q.z)/2] as P2})).smooth(2,3)
-  const y=(s:number)=>jrRail(mid.at(s).x)
+  const y=(s:number)=>sobuRail(mid.at(s).x)
   const s0=sx(mid,196),s1=sx(mid,640)
   // deck girders (blue-grey steel plate girders on the river bridge, concrete beyond)
   put(acc,m.blue,sweep(mid,[[4.4,-.6],[4.4,-2.6],[-4.4,-2.6],[-4.4,-.6],[4.4,-.6]].reverse() as P2[],y,{s0,s1:sx(mid,262),step:2,tile:3}))
@@ -258,42 +272,136 @@ function sobuStructures(acc:Acc,m:Mats,L:Lines){
     const top=y(a.s)-2.6
     put(acc,m.concDark,boxAt(8,top-3,1.6,a.x,(top+3)/2,a.z,yawOf(a.dx,a.dz)+Math.PI/2))
   }
-  // the green bowstring arch: two arch ribs over the street, hangers, a lattice wind brace
+  // the green arch (松住町架道橋, 1932, a solid-rib tied arch) over the junction of
+  // Sotobori-dori and Shoheibashi-dori: two box ribs, hangers, X-braced lattice between
+  // the ribs, the tie girders along the deck.
   {
-    const sc=sx(mid,327),half=21
-    for(const sd of [4.6,-4.6]){
+    const sc=sx(mid,327),half=21,base=y(sc)-.6,rise=8.2
+    const s0r=sc-half,s1r=sc+half
+    for(const sd of [4.8,-4.8]){
       const rib=mid.offset(sd,1)
-      const pts:T.Vector3[]=[]
-      for(let k=0;k<=24;k++){const t=k/24,s=rib.project(mid.at(sc-half+2*half*t).x,mid.at(sc-half+2*half*t).z).s,a=rib.at(s);pts.push(new T.Vector3(a.x,y(sc)-.6+7.5*Math.sin(Math.PI*t),a.z))}
-      for(let k=0;k<24;k++){
-        put(acc,m.green,tube(pts[k],pts[k+1],.38,6))
-        if(k>0&&k%2===0){const b=pts[k].clone();b.y=y(sc)-.6;put(acc,m.green,tube(pts[k],b,.07,4))}
-      }
-      // the tie girder
-      put(acc,m.green,sweep(rib,[[.3,-.6],[.3,-1.9],[-.3,-1.9],[-.3,-.6],[.3,-.6]].reverse() as P2[],()=>y(sc),{s0:rib.project(mid.at(sc-half).x,mid.at(sc-half).z).s,s1:rib.project(mid.at(sc+half).x,mid.at(sc+half).z).s,step:2}))
+      const r0=rib.project(mid.at(s0r).x,mid.at(s0r).z).s,r1=rib.project(mid.at(s1r).x,mid.at(s1r).z).s
+      const ry2=(s:number)=>base+rise*Math.sin(Math.PI*Math.max(0,Math.min(1,(s-r0)/(r1-r0))))
+      put(acc,m.green,sweep(rib,[[.35,-.5],[.35,.5],[-.35,.5],[-.35,-.5]],ry2,{s0:r0,s1:r1,step:1.2,tile:2,closed:true}))
+      put(acc,m.green,sweep(rib,[[.4,0],[.4,-1.6],[-.4,-1.6],[-.4,0]],()=>base+.2,{s0:r0-1,s1:r1+1,step:2,closed:true}))
+      for(let k=1;k<12;k++){const s=r0+(r1-r0)*k/12,a2=rib.at(s);put(acc,m.green,tube(new T.Vector3(a2.x,base,a2.z),new T.Vector3(a2.x,ry2(s)-.4,a2.z),.06,4))}
     }
-    for(let k=3;k<=21;k+=3){
-      const t=k/24,a=mid.at(sc-half+2*half*t),d=mid.dir(sc-half+2*half*t),h=y(sc)-.6+7.5*Math.sin(Math.PI*t)
-      put(acc,m.green,tube(new T.Vector3(a.x+d.dz*4.6,h,a.z-d.dx*4.6),new T.Vector3(a.x-d.dz*4.6,h,a.z+d.dx*4.6),.16,4))
+    // the lattice between the ribs (where they are high enough)
+    for(let k=3;k<=9;k++){
+      const t0=k/12,t1=(k+1)/12
+      const P=(t:number,sd:number)=>{const s=s0r+(s1r-s0r)*t,a2=mid.at(s),d=mid.dir(s);return new T.Vector3(a2.x+d.dz*sd,base+rise*Math.sin(Math.PI*t)+.3,a2.z-d.dx*sd)}
+      put(acc,m.green,tube(P(t0,4.8),P(t1,-4.8),.08,4));put(acc,m.green,tube(P(t0,-4.8),P(t1,4.8),.08,4))
+      put(acc,m.green,tube(P(t0,4.8),P(t0,-4.8),.12,4))
     }
+    // portal piers at both ends, stone
+    for(const s of [s0r-1,s1r+1]){const a2=mid.at(s),d=mid.dir(s);put(acc,concrete('#8c867c',false),boxAt(10.5,base-4,2.2,a2.x,(base+4)/2-.6,a2.z,yawOf(d.dx,d.dz)+Math.PI/2))}
   }
   // tracks
-  for(const P of [A,B])track(acc,m,P,sx(P,60),sx(P,640),s=>jrRail(P.at(s).x),{detail:true})
+  for(const P of [A,B])track(acc,m,P,sx(P,60),sx(P,640),s=>sobuRail(P.at(s).x),{detail:true})
+  // the viaduct climbing from the station to the river bridge: a deck girder on piers
+  {
+    const v0=sx(mid,70),v1=sx(mid,196)
+    put(acc,m.concDark,sweep(mid,[[4.4,-.6],[4.4,-1.7],[-4.4,-1.7],[-4.4,-.6],[4.4,-.6]].reverse() as P2[],y,{s0:v0,s1:v1,step:2,tile:3}))
+    for(const sd of [4.5,-4.5])put(acc,m.concDark,sweep(mid.offset(sd,2),[[.15,-.6],[.15,.9],[-.15,.9],[-.15,-.6],[.15,-.6]].reverse() as P2[],y,{s0:v0,s1:v1,step:3,tile:3}))
+    for(const a of along(mid,14,v0+10,v1-4)){const top=y(a.s)-1.7,bot=jrRail(a.x)-1;if(top-bot>.5)put(acc,m.concDark,boxAt(1.4,top-bot,1.4,a.x,(top+bot)/2,a.z))}
+  }
 }
 
 // ---- Chuo Line brick viaduct toward Manseibashi (from the street up to the tracks)
-function chuoViaduct(acc:Acc,m:Mats,L:Lines){
+// A wall with an arched opening, as geometry: width w, height h; opening ow x oh with a
+// round head of radius r; extruded by depth (centred), in a local frame (x across, y up).
+function archGeo(w:number,h:number,ow:number,spring:number,rise:number,depth:number,tile=1.5){
+  const c=ow/2,R=(c*c+rise*rise)/(2*rise),cy=spring+rise-R
+  const sh=new T.Shape()
+  sh.moveTo(-w/2,0);sh.lineTo(-ow/2,0);sh.lineTo(-ow/2,spring)
+  sh.absarc(0,cy,R,Math.atan2(spring-cy,-c),Math.atan2(spring-cy,c),true)
+  sh.lineTo(ow/2,0);sh.lineTo(w/2,0);sh.lineTo(w/2,h);sh.lineTo(-w/2,h);sh.closePath()
+  const g=new T.ExtrudeGeometry(sh,{depth,bevelEnabled:false,curveSegments:12})
+  g.translate(0,0,-depth/2)
+  const p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal
+  for(let i=0;i<p.count;i++){const az=Math.abs(n.getZ(i));uv.setXY(i,(az>.5?p.getX(i):p.getX(i)+p.getZ(i))/tile,p.getY(i)/tile)}
+  return g
+}
+const place=(g:T.BufferGeometry,x:number,y:number,z:number,ry:number)=>{g.rotateY(ry);g.translate(x,y,z);return g}
+
+// ---- the Chuo Line's red-brick arch viaduct (1912) along the south bank toward Manseibashi:
+// bays of round arches between pilasters, stone imposts and a cornice, the arches filled in.
+function chuoViaduct(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   const mid=new Path(L.chuoN.pts.map(p=>{const q=L.chuoS.at(L.chuoS.project(p[0],p[1]).s);return [(p[0]+q.x)/2,(p[1]+q.z)/2] as P2})).smooth(2,3)
   const y=(s:number)=>jrRail(mid.at(s).x)
   const s0=sx(mid,300),s1=sx(mid,560)
-  put(acc,m.brick,sweep(mid,[[5.6,-.4],[5.6,-8.5],[-5.6,-8.5],[-5.6,-.4],[5.6,-.4]].reverse() as P2[],y,{s0,s1,step:3,tile:4}))
-  // arch openings: dark recesses on both faces every 12 m
-  for(const a of along(mid,12,s0+6,s1-6))for(const sd of [5.62,-5.62]){
-    put(acc,m.dark,boxAt(.05,4.5,7,a.x+a.dz*sd,y(a.s)-8.5+2.25,a.z-a.dx*sd,yawOf(a.dx,a.dz)))
+  const stone=concrete('#9a9286',false),infill=mat(0x2b2622,{rough:.8})
+  // the deck: a brick box under the tracks (seen from above and at the ends)
+  put(acc,m.brick,sweep(mid,[[5.2,-.4],[5.2,-1.2],[-5.2,-1.2],[-5.2,-.4],[5.2,-.4]].reverse() as P2[],y,{s0,s1,step:3,tile:4}))
+  const bay=10.5
+  for(const a of along(mid,bay,s0+bay/2,s1-bay/2)){
+    const top=y(a.s)-1.2,base=Math.min(ground(a.x,a.z),top-4)-.3,h=top-base
+    const ry=yawOf(a.dx,a.dz)+Math.PI/2   // the face's local x runs along the viaduct
+    for(const sd of [5.3,-5.3]){
+      const cx=a.x+a.dz*sd,cz=a.z-a.dx*sd
+      put(acc,m.brick,place(archGeo(bay,h,7.2,Math.min(h-1,5.4)-3.6,3.6,.9),cx,base,cz,ry))
+      put(acc,infill,place(new T.BoxGeometry(7.2,Math.min(h-1,5.4),.2),cx-a.dz*Math.sign(sd)*.6,base+Math.min(h-1,5.4)/2,cz+a.dx*Math.sign(sd)*.6,ry))
+      // pilaster, impost band, cornice
+      put(acc,m.brick,place(new T.BoxGeometry(1.2,h,.5),cx+a.dx*bay/2+a.dz*Math.sign(sd)*.35,base+h/2,cz+a.dz*bay/2-a.dx*Math.sign(sd)*.35,ry))
+      put(acc,stone,place(new T.BoxGeometry(bay,.25,1.1),cx,base+Math.min(h-1,5.4)-3.6,cz,ry))
+      put(acc,stone,place(new T.BoxGeometry(bay,.4,1.3),cx,top-.1,cz,ry))
+    }
   }
 }
 
-export function buildRail(L:Lines){
+// ---- Shohei-bashi (昌平橋, 1928): a low concrete arch faced in stone carrying the
+// Shoheibashi-dori over the river, from the OSM bridge outline; and two small steel bridges
+// beside it (OSM man_made=bridge, unnamed).
+function shoheiBashi(acc:Acc,m:Mats,L:Lines){
+  const poly:P2[]=[[299,136],[289,158],[293,162],[301,168],[304,170],[314,147],[311,144],[303,139]]
+  let cx=0,cz=0;for(const p of poly){cx+=p[0];cz+=p[1]}cx/=poly.length;cz/=poly.length
+  // axis: across the river (north -> south)
+  const ax=-10/26,az=24/26,nx=az,nz=-ax
+  const deck=4.9,len=34,wid=15
+  const ry=Math.atan2(ax,az)
+  const stone=concrete('#8a8172',false),granite=concrete('#a39b8e',false)
+  const at=(u:number,v:number)=>({x:cx+ax*u+nx*v,z:cz+az*u+nz*v})
+  // deck slab and road
+  const c=at(0,0)
+  put(acc,stone,place(new T.BoxGeometry(wid,1.1,len),c.x,deck-.6,c.z,ry))
+  put(acc,mat(0x45443f,{map:'asphalt_02',rough:.9}),place(new T.BoxGeometry(wid-5,.12,len),c.x,deck,c.z,ry))
+  // the arch barrel: span over the water, springing just above it
+  const span=24,rise=2.6,spring=WATER+.4
+  for(const sd of [-1,1]){
+    const v=sd*(wid/2-.3),q=at(0,v)
+    // spandrel face with the arched opening
+    put(acc,stone,place(archGeo(span+6,deck-.1-(WATER-.5),span,spring-(WATER-.5),rise,.6,1.2),q.x,WATER-.5,q.z,ry+Math.PI/2))
+    // voussoir ring, a band of lighter granite around the opening
+    for(let k=0;k<=14;k++){
+      const t=k/14,u=-span/2+span*t,yy=spring+rise*(1-Math.pow(2*t-1,2))
+      const p=at(u,v+sd*.05)
+      put(acc,granite,place(new T.BoxGeometry(.65,.5,1.9),p.x,yy+.25,p.z,ry))
+    }
+    // balustrade: posts and a rail, granite
+    for(let u=-len/2+.6;u<=len/2-.6;u+=1.1){const p=at(u,v);put(acc,granite,place(new T.BoxGeometry(.3,.8,.3),p.x,deck+.4,p.z,ry))}
+    {const p=at(0,v);put(acc,granite,place(new T.BoxGeometry(.4,.22,len),p.x,deck+.9,p.z,ry))}
+    for(const u of [-len/2+1,len/2-1]){const p=at(u,v);put(acc,granite,place(new T.BoxGeometry(1,1.5,1),p.x,deck+.75,p.z,ry));
+      const lp=new T.CylinderGeometry(.07,.1,3.4,8);lp.translate(p.x,deck+1.5+1.7,p.z);put(acc,m.steel,lp)}
+  }
+  // the barrel soffit (seen in the reflection)
+  {
+    const pos:number[]=[],idx:number[]=[],n=16
+    for(let i=0;i<=n;i++){const t=i/n,u=-span/2+span*t,yy=spring+rise*(1-Math.pow(2*t-1,2))
+      for(const v of [-wid/2+.3,wid/2-.3]){const p=at(u,v);pos.push(p.x,yy,p.z)}}
+    for(let i=0;i<n;i++){const a2=i*2;idx.push(a2,a2+2,a2+1,a2+1,a2+2,a2+3)}
+    const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(pos,3));g2.setIndex(idx);g2.computeVertexNormals()
+    if(g2.attributes.normal.getY(0)>0){g2.setIndex(idx.map((_,j)=>idx[j-(j%3)+[0,2,1][j%3]]));g2.computeVertexNormals()}
+    put(acc,stone,g2.toNonIndexed())
+  }
+  // two narrow steel bridges (pipes and a walkway) either side
+  for(const [p0,p1] of [[[290,131],[283,154]],[[318,149],[309,175]]] as [P2,P2][]){
+    const L2=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]),mx=(p0[0]+p1[0])/2,mz=(p0[1]+p1[1])/2,r2=Math.atan2(p1[0]-p0[0],p1[1]-p0[1])
+    put(acc,m.blue,place(new T.BoxGeometry(2.6,1.1,L2+4),mx,4.2,mz,r2))
+    for(const sd of [-1.2,1.2]){const g2=new T.CylinderGeometry(.35,.35,L2+4,10);g2.rotateX(Math.PI/2);put(acc,m.galv,place(g2,mx+Math.cos(r2)*sd,5.1,mz-Math.sin(r2)*sd,r2))}
+  }
+}
+
+export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   const g=new T.Group(),acc:Acc=new Map(),m=M()
   const jr=(P:Path)=>(s:number)=>jrRail(P.at(s).x)
   // JR tracks: from west of the station to the viaduct
@@ -302,20 +410,33 @@ export function buildRail(L:Lines){
   }
   for(const P of [L.sobuA,L.sobuB])track(acc,m,P,sx(P,-140),sx(P,62),jr(P))
   platforms(acc,m,L,g)
-  catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,180),x=>jrRail(x),48,L.chuoN,'beam')
-  catenary(acc,m,[L.chuoN,L.chuoS],sx(L.chuoN,190),sx(L.chuoN,520),x=>jrRail(x),50,L.chuoN,'beam')
-  catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,190),sx(L.sobuA,600),x=>jrRail(x),50,L.sobuA,'beam')
+  catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')
+  catenary(acc,m,[L.chuoN,L.chuoS],sx(L.chuoN,100),sx(L.chuoN,520),x=>jrRail(x),50,L.chuoN,'beam')
+  catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,100),sx(L.sobuA,600),x=>sobuRail(x),50,L.sobuA,'beam')
   marunouchi(acc,m,L)
   sobuStructures(acc,m,L)
-  chuoViaduct(acc,m,L)
-  // a fence along the top of the south revetment (JR side), mesh panels on posts
+  chuoViaduct(acc,m,L,ground)
+  shoheiBashi(acc,m,L)
+  // the railing along the top of the south revetment (JR side): dark green steel posts and
+  // rails on a concrete kerb, and round steel catenary poles with their feet on the wall top
   {
-    const f=L.riverS.offset(-2.2,1),s0=f.project(-20,10).s,s1=f.project(200,100).s
-    for(const a of along(f,2.4,s0,s1))put(acc,m.fence,boxAt(.06,1.6,.06,a.x,jrRail(a.x)-.6+.8,a.z))
-    const mesh=canvasMat(64,64,(c,w,h)=>{c.clearRect(0,0,w,h);c.strokeStyle='#6a6e6a';c.lineWidth=2;for(let i=-w;i<w*2;i+=10){c.beginPath();c.moveTo(i,0);c.lineTo(i+h,h);c.moveTo(i,h);c.lineTo(i+h,0);c.stroke()}},{repeat:true,rough:.6,metal:.4})
-    mesh.alphaTest=.5;mesh.side=T.DoubleSide;mesh.map!.generateMipmaps=false;mesh.map!.minFilter=T.LinearFilter
-    const geo=sweep(f,[[0,1.5],[0,0]],s=>jrRail(f.at(s).x)-.6,{s0,s1,step:2.4,tile:1.6})
-    g.add(new T.Mesh(geo,mesh))
+    const f=L.riverS.offset(-1.9,1),s0=f.project(-30,8).s,s1=f.project(210,110).s
+    const green=mat(0x3d4b44,{rough:.6,metal:.35})
+    const yy=(s:number)=>jrRail(f.at(s).x)-.55
+    put(acc,m.concDark,sweep(f,[[.2,0],[.2,.35],[-.2,.35],[-.2,0]],yy,{s0,s1,step:3,tile:2}))
+    for(const h of [1.15,.75])put(acc,green,sweep(f,[[.03,h-.03],[.03,h+.03],[-.03,h+.03],[-.03,h-.03]],yy,{s0,s1,step:3}))
+    for(const a of along(f,1.8,s0,s1))put(acc,green,boxAt(.05,1.15,.05,a.x,yy(a.s)+.35+.4,a.z))
+    // poles every ~45 m with a bracket arm over the river-side track
+    const pole=mat(0x8c908f,{rough:.45,metal:.55})
+    for(const a of along(f,44,s0+10,s1)){
+      const y0=yy(a.s)
+      const p=new T.CylinderGeometry(.16,.2,8.6,10);p.translate(a.x,y0+4.3,a.z);put(acc,pole,p)
+      put(acc,m.concDark,boxAt(.9,.6,.9,a.x,y0+.2,a.z))
+      const t=L.chuoN.at(L.chuoN.project(a.x,a.z).s)
+      put(acc,pole,tube(new T.Vector3(a.x,y0+7.2,a.z),new T.Vector3(t.x,y0+7.2,t.z),.06,6))
+      put(acc,pole,tube(new T.Vector3(a.x,y0+5.8,a.z),new T.Vector3(t.x,y0+7.1,t.z),.04,5))
+      put(acc,m.galv,boxAt(.5,.5,.4,a.x,y0+2.2,a.z))   // a small equipment box
+    }
   }
   for(const [mm,list] of acc)mergeInto(g,mm,list,800)
   g.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true}})

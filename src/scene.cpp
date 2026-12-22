@@ -28,32 +28,50 @@ void Texture::buildMips() {
   mw={w};mh={h};
   hasAlpha=false;
   for(uint32_t p:mips[0])if((p>>24)<250){hasAlpha=true;break;}
-  // Average in linear light for colour, plain for alpha and data maps.
+  // Average in linear light for colour (weighted by alpha, so the clear texels of a leaf
+  // card do not darken its edges), plain for alpha and data maps. Cut-out textures keep
+  // their coverage at every level: the alpha is rescaled so that as many texels pass the
+  // 0.5 test as in the full-size image (else far foliage thins to a few dots).
   float lut[256];
   for(int i=0;i<256;i++)lut[i]=srgb?srgbToLinear(i/255.f):i/255.f;
+  float cover0=0;
+  if(hasAlpha){size_t n=0;for(uint32_t p:mips[0])n+=(p>>24)>=128;cover0=(float)n/mips[0].size();}
   while(mw.back()>1||mh.back()>1){
     int pw=mw.back(),ph=mh.back();
     int nw=std::max(1,pw/2),nh=std::max(1,ph/2);
     const std::vector<uint32_t>& src=mips.back();
     std::vector<uint32_t> dst(nw*nh);
+    std::vector<float> al(nw*nh);
     for(int y=0;y<nh;y++)for(int x=0;x<nw;x++){
-      float c[4]={0,0,0,0};
+      float c[4]={0,0,0,0},wsum=0;
       int n=0;
       for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
         int sx=std::min(pw-1,x*2+dx),sy=std::min(ph-1,y*2+dy);
         uint32_t p=src[sy*pw+sx];
-        for(int k=0;k<3;k++)c[k]+=lut[(p>>(8*k))&255];
-        c[3]+=(p>>24)/255.f;n++;
+        float a=(p>>24)/255.f,wt=hasAlpha?a+1e-3f:1;
+        for(int k=0;k<3;k++)c[k]+=lut[(p>>(8*k))&255]*wt;
+        wsum+=wt;c[3]+=a;n++;
       }
       uint32_t out=0;
-      for(int k=0;k<4;k++){
-        float v=c[k]/n;
-        if(k<3&&srgb)v=v<=.0031308f?v*12.92f:1.055f*std::pow(v,1/2.4f)-.055f;
+      for(int k=0;k<3;k++){
+        float v=c[k]/wsum;
+        if(srgb)v=v<=.0031308f?v*12.92f:1.055f*std::pow(v,1/2.4f)-.055f;
         int q=(int)std::lround(std::clamp(v,0.f,1.f)*255);
         out|=(uint32_t)q<<(8*k);
       }
+      al[y*nw+x]=c[3]/n;
       dst[y*nw+x]=out;
     }
+    float scale=1;
+    if(hasAlpha&&cover0>0){
+      float lo=.25f,hi=8;
+      for(int it=0;it<20;it++){
+        float m=(lo+hi)/2;size_t k=0;for(float a:al)k+=a*m>=.5f;
+        if((float)k/al.size()<cover0)lo=m;else hi=m;
+      }
+      scale=(lo+hi)/2;
+    }
+    for(size_t i=0;i<al.size();i++)dst[i]|=(uint32_t)std::lround(std::clamp(al[i]*scale,0.f,1.f)*255)<<24;
     mips.push_back(std::move(dst));
     mw.push_back(nw);mh.push_back(nh);
   }
@@ -344,9 +362,9 @@ static void setupEra(Era& e) {
     // cloud in the south-west; soft light from above, no hard shadows.
     e.sun=normalize({-.45f,.75f,.48f});e.sunPower={1.1f,1.05f,1.0f};
     e.fog={.66f,.68f,.73f};e.fogDensity=.00045f;e.exposure=1;e.skyGain=1.15f;
-    e.skyView=1.f;e.skySat=1.f;e.skyPolar=0;
-    e.groundAlbedo=.18f;e.glow={.05f,.05f,.055f};e.hazeDist=2500;e.bloom=.05f;e.sat=1.0f;e.contrast=1.0f;
-    e.agx=true;e.autoExposure=true;e.aeBias=.25f;
+    e.skyView=.84f;e.skySat=1.f;e.skyPolar=0;
+    e.groundAlbedo=.18f;e.glow={.05f,.05f,.055f};e.hazeDist=2500;e.bloom=.05f;e.sat=1.08f;e.contrast=1.1f;
+    e.agx=true;e.autoExposure=true;e.aeBias=-.15f;
     e.shadowTint={.98f,.99f,1.02f};e.lightTint={1.01f,1.f,.99f};
   }
 }
@@ -641,7 +659,8 @@ void finishScene(Scene& s) {
           Vec3 diffuse=albedo*(1-mat.metal);
           Vec3 f0=mixv({.04f,.04f,.04f},albedo,mat.metal);
           Vec3 rad=irr(n);
-          if(dbl)rad=(rad+irr(n*-1))*.5f;
+          // two-sided sheets; leaves let light through: mostly their own side's light
+          if(dbl)rad=mat.organic?irr(n)*.85f+irr(n*-1)*.3f:(rad+irr(n*-1))*.5f;
           if(mat.indoor)rad=rad+e.indoor;
           float gloss=1-mat.rough*.75f;
           amb=diffuse*rad+f0*rad*gloss;
