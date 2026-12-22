@@ -425,6 +425,20 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   }
   for(const P of [L.sobuA,L.sobuB])track(acc,m,P,sx(P,-140),sx(P,62),jr(P))
   platforms(acc,m,L,g)
+  // the small white weatherboarded building on the platform end by Hijiri-bashi (far right of
+  // the photo): two storeys, a shallow gable roof of grey sheet
+  {
+    const P=L.platforms.find(p=>p.some(q=>q[1]<10))
+    if(P){
+      const cx=34,c0=L.chuoN.at(sx(L.chuoN,cx)),c1=L.sobuA.at(sx(L.sobuA,cx)),cz=(c0.z+c1.z)/2
+      const d=L.chuoN.dir(sx(L.chuoN,cx)),ry=yawOf(d.dx,d.dz)
+      const board=canvasMat(128,128,(c,w,h)=>{c.fillStyle='#e7e5de';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=8){c.fillStyle='rgba(0,0,0,.18)';c.fillRect(0,y,w,1.5);c.fillStyle='rgba(255,255,255,.3)';c.fillRect(0,y+2,w,1)}
+        c.fillStyle='#4d5960';c.fillRect(20,30,30,34);c.fillRect(78,30,30,34);c.fillRect(20,90,30,28);paintPatina(c,w,h,{streaks:1.2,stains:.8,seed:91})},{repeat:true,rough:.85})
+      const bx=new T.BoxGeometry(4.2,6.2,9);const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4.2,p2.getY(i)/3.1)
+      put(acc,board,place(bx,cx,PLAT+3.1,cz,ry))
+      for(const sd of [-1,1]){const r2=new T.BoxGeometry(2.6,.1,9.6);r2.rotateZ(sd*.32);r2.translate(sd*1.2,0,0);put(acc,m.canopyRoof,place(r2,cx,PLAT+6.6,cz,ry))}
+    }
+  }
   catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')
   catenary(acc,m,[L.chuoN,L.chuoS],sx(L.chuoN,100),sx(L.chuoN,520),x=>jrRail(x),50,L.chuoN,'beam')
   catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,100),sx(L.sobuA,600),x=>sobuRail(x),50,L.sobuA,'beam')
