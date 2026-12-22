@@ -1,0 +1,11 @@
+bake/node_modules/
+bake/.cache/
+.cache/
+build/native/
+.DS_Store
+wadai_*.jpg
+
+S__*.jpg
+ref/*
+!ref/hijiribashi_yomei-o.jpg
+/32A4B5F4-*.jpg

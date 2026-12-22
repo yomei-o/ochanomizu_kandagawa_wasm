@@ -1,0 +1,296 @@
+// The Kanda River gorge at Ochanomizu: the water, the old revetments on both banks
+// (the south one under the JR tracks, the north one under the Marunouchi Line and the
+// road), and the ivy that covers them. Shapes follow the OSM river outline; heights the
+// GSI DEM and the photos.
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Path, type P2 } from './path'
+import type { Lines } from './osm'
+import type { Ground } from './ground'
+import { WATER, JR } from './frame'
+import { canvasMat, paintPatina, random, concrete } from '../scene/kit'
+
+// ---- noise
+function hsh(i:number,j:number){let h=(Math.imul(i,1597334677)^Math.imul(j,3812015801))>>>0;h^=h>>>16;h=Math.imul(h,2246822519)>>>0;h^=h>>>13;return (h&65535)/65535}
+export function vnoise(x:number,y:number){
+  const i=Math.floor(x),j=Math.floor(y);let fx=x-i,fy=y-j;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy)
+  const a=hsh(i,j),b=hsh(i+1,j),c=hsh(i,j+1),d=hsh(i+1,j+1)
+  return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy
+}
+export const fbm=(x:number,y:number)=>vnoise(x,y)*.55+vnoise(x*2.1+7,y*2.1+3)*.3+vnoise(x*4.3+1,y*4.3+11)*.15
+
+// Rail top heights of the lines (T.P.), by x.
+export const jrRail=(x:number)=>JR-.0006*Math.max(0,x-60)
+export const MARU=6.3                 // Marunouchi rail top on the bridge and the north bank
+export const MARU_PORTAL_N=4          // x of the north portal (under Hijiri-bashi's east side)
+export const MARU_PORTAL_S=86         // x where the line enters the south bank
+
+export type Banks={
+  north:(s:number)=>number,south:(s:number)=>number,      // revetment top heights along riverN / riverS
+}
+
+// Heights of the revetment tops along each bank (smoothed DEM a few metres back, with the
+// railway levels where the tracks run along the edge).
+export function banks(L:Lines,g:Ground):Banks{
+  const table=(p:Path,side:number,fix:(x:number,h:number)=>number)=>{
+    const n=Math.ceil(p.len/2)+1,h=new Float32Array(n)
+    for(let i=0;i<n;i++){
+      const s=i*2,a=p.at(s),d=p.dir(s)
+      let v=0;for(const o of [7,9,11])v+=g.raw(a.x+d.dz*o*side,a.z-d.dx*o*side)
+      h[i]=fix(a.x,Math.max(WATER+2.2,Math.min(16,v/3)))
+    }
+    const sm=new Float32Array(n)
+    for(let i=0;i<n;i++){let s=0,c=0;for(let k=-4;k<=4;k++){const j=i+k;if(j>=0&&j<n){s+=h[j];c++}}sm[i]=s/c}
+    return (s:number)=>{const f=Math.max(0,Math.min(n-1.001,s/2)),i=Math.floor(f);return sm[i]+(sm[i+1]-sm[i])*(f-i)}
+  }
+  // North: the Marunouchi ledge from the portal to the bridge.
+  const north=table(L.riverN,1,(x,h)=>x<74&&x>-30?4.6:h)
+  // South: the JR trackbed from the station to the Sobu bridge, then the Chuo viaduct / street.
+  const south=table(L.riverS,-1,(x,h)=>x<205?jrRail(x)-.6:x<285?Math.max(h,9.6):h)
+  return {north,south}
+}
+
+// Where the terrain mesh is left out: the river and a margin behind the revetment faces.
+export function canyonHole(L:Lines){
+  return (x:number,z:number)=>{
+    if(x<-120||x>700)return false
+    const n=L.riverN.project(x,z),s=L.riverS.project(x,z)
+    // between the banks: right of the north line and left of the south one
+    return n.lat<1.2&&s.lat>-1.2&&n.dist<120&&s.dist<120
+  }
+}
+
+// ---- textures
+// Old revetment: grey concrete and dressed stone, rust-black runs from the top, damp
+// patches and moss low down, the coursing of the blocks.
+function wallMat(tone:string,seed:number,blocks:boolean){
+  return canvasMat(512,512,(c,w,h)=>{
+    const r=random(seed)
+    c.fillStyle=tone;c.fillRect(0,0,w,h)
+    for(let i=0;i<9000;i++){const v=r();c.fillStyle=v<.5?`rgba(0,0,0,${.04+r()*.06})`:`rgba(255,255,255,${.03+r()*.05})`;c.fillRect(r()*w,r()*h,1+r()*2.5,1+r()*2.5)}
+    if(blocks){
+      // dressed stone (間知石) laid on the diagonal-ish: rows of blocks 0.45 m, staggered
+      const bh=h/8,bw=w/5
+      for(let y=0;y<8;y++)for(let x=-1;x<6;x++){
+        const ox=(y%2)*bw/2,v=r()
+        c.fillStyle=`rgba(${v<.5?'30,28,25':'235,230,220'},${.05+r()*.08})`;c.fillRect(x*bw+ox+2,y*bh+2,bw-4,bh-4)
+        c.fillStyle='rgba(20,18,16,.45)';c.fillRect(x*bw+ox,y*bh,bw,2.5);c.fillRect(x*bw+ox,y*bh,2.5,bh)
+      }
+    }else{
+      // board-formed concrete: lifts every 0.5 m, tie holes
+      for(let y=0;y<h;y+=h/8){c.fillStyle='rgba(25,22,20,.25)';c.fillRect(0,y,w,2)}
+      for(let i=0;i<40;i++){c.fillStyle='rgba(30,28,26,.5)';c.beginPath();c.arc(r()*w,Math.floor(r()*8)*h/8+h/16,2.5,0,7);c.fill()}
+    }
+    paintPatina(c,w,h,{stains:3,streaks:3.5,cracks:1.5,moss:1.5,rust:.6,seed:seed+5})
+    // black runs of decades of rain from the top
+    for(let i=0;i<70;i++){const x=r()*w,len=h*(.2+r()*.9),g=c.createLinearGradient(0,0,0,len)
+      g.addColorStop(0,`rgba(18,18,16,${.18+r()*.25})`);g.addColorStop(1,'rgba(18,18,16,0)');c.fillStyle=g;c.fillRect(x,0,2+r()*7,len)}
+  },{repeat:true,rough:.92})
+}
+
+// Ivy (and kudzu-like vines): clusters of heart-shaped, three-lobed leaves, some edge-on
+// and darker, on a transparent card. Several tints for the depth of the mat.
+const ivyMats=new Map<string,T.MeshStandardMaterial>()
+export function ivyMat(tone:number,seed=3){
+  const key=tone+':'+seed
+  let m=ivyMats.get(key)
+  if(m)return m
+  const col=new T.Color(tone)
+  m=canvasMat(256,256,(c,w,h)=>{
+    const r=random(seed)
+    c.clearRect(0,0,w,h)
+    const shade=(k:number,y=0)=>`rgb(${Math.min(255,col.r*255*k+y*10)|0},${Math.min(255,col.g*255*k+y*6)|0},${Math.min(255,col.b*255*k)|0})`
+    // stems
+    c.strokeStyle='rgba(70,60,40,.9)';c.lineWidth=1.4
+    for(let i=0;i<10;i++){c.beginPath();let x=r()*w,y=r()*h;c.moveTo(x,y);for(let k=0;k<5;k++){x+=(r()-.5)*60;y+=(r()-.5)*60;c.lineTo(x,y)}c.stroke()}
+    for(let i=0;i<46;i++){
+      const x=22+r()*(w-44),y=22+r()*(h-44),s=10+r()*15,a=r()*6.283
+      const k=.55+r()*.75,yel=r()<.15?1:0
+      c.save();c.translate(x,y);c.rotate(a);c.scale(1,.55+r()*.45)   // some seen edge-on
+      c.fillStyle=shade(k,yel)
+      // three-lobed heart
+      c.beginPath();c.moveTo(0,s*.9)
+      c.bezierCurveTo(-s*1.1,s*.3,-s*1.0,-s*.6,-s*.35,-s*.55)
+      c.bezierCurveTo(-s*.2,-s*1.05,s*.2,-s*1.05,s*.35,-s*.55)
+      c.bezierCurveTo(s*1.0,-s*.6,s*1.1,s*.3,0,s*.9)
+      c.fill()
+      // vein and a lit edge
+      c.strokeStyle=`rgba(255,255,220,${.12+r()*.12})`;c.lineWidth=1;c.beginPath();c.moveTo(0,s*.8);c.lineTo(0,-s*.6);c.stroke()
+      c.restore()
+    }
+  },{rough:.8})
+  m.alphaTest=.5;m.side=T.DoubleSide;m.userData.organic=true
+  m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
+  ivyMats.set(key,m)
+  return m
+}
+
+// A card for foliage (normals set by the caller).
+const CARD=new T.PlaneGeometry(1,1)
+
+// Cover a wall with ivy. `face(s,t)` gives the point on the wall face at arc length s and
+// height fraction t (0 bottom, 1 top) and the face's outward normal (horizontal).
+type Face=(s:number,t:number)=>{p:T.Vector3,n:T.Vector3,h:number}
+export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,o:{cover:number,seed:number,density?:number,drape?:number,scale?:number}){
+  const r=random(o.seed)
+  const dens=o.density??2.6,sc=o.scale??1
+  const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),sv=new T.Vector3()
+  for(let s=s0;s<s1;s+=.45){
+    const f0=face(s,0),H=f0.h
+    const nUp=Math.max(1,Math.round(H*dens/2.2))
+    for(let k=0;k<nUp;k++){
+      const t=Math.min(1.08,(k+r())/nUp*1.08)
+      const hh=t*H
+      // coverage: big patches, thinning toward the bottom (water line) and with bare stripes
+      const c=fbm(s*.07+o.seed,hh*.12)*.75+fbm(s*.3,hh*.3)*.25
+      const lim=o.cover-(t<.15?(.15-t)*2.5:0)
+      if(c>lim)continue
+      const thick=.12+1.0*Math.pow(Math.max(0,(lim-c)/Math.max(.05,lim)),.7)*(.6+.8*fbm(s*.15+3,hh*.2+9))
+      const F=face(s+(r()-.5)*.4,t)
+      const layers=thick>.55?3:thick>.3?2:1
+      for(let L=0;L<layers;L++){
+        const d=thick*(L+.4+r()*.6)/layers
+        const size=(.55+r()*.65)*sc*(L===layers-1?1.15:.9)
+        v.copy(F.p).addScaledVector(F.n,d);v.y+=(r()-.5)*.3
+        // facing out with a tilt up, random roll
+        const yaw=Math.atan2(F.n.x,F.n.z)+(r()-.5)*1.4
+        e.set(-(.2+r()*.9),yaw,(r()-.5)*3,'YXZ');q.setFromEuler(e)
+        sv.set(size,size,size);m.compose(v,q,sv)
+        const g=CARD.clone().applyMatrix4(m)
+        // normals: out of the mat (wall normal, up a little)
+        const nn=new T.Vector3().copy(F.n).multiplyScalar(.8).add(new T.Vector3(r()-.5,.55+r()*.3,r()-.5).multiplyScalar(.6)).normalize()
+        const na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nn.x,nn.y,nn.z)
+        g.userData.keepUV=true
+        // shade class: inner layers dark, top layer lit, a few yellowing
+        const cls=L<layers-1?0:(r()<.12?3:(t>.6||r()<.45)?2:1)
+        out[cls].push(g)
+      }
+      // drapes over the top edge, hanging down a little in front of the face
+      if(o.drape&&t>.92&&r()<o.drape){
+        for(let j=0;j<3;j++){
+          const F2=face(s+(r()-.5)*.6,1-j*.07-r()*.05)
+          v.copy(F2.p).addScaledVector(F2.n,.25+r()*.2)
+          e.set(-.1,Math.atan2(F2.n.x,F2.n.z)+(r()-.5),(r()-.5)*2,'YXZ');q.setFromEuler(e);sv.setScalar(.6+r()*.4);m.compose(v,q,sv)
+          const g=CARD.clone().applyMatrix4(m);g.userData.keepUV=true
+          const na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,F2.n.x,.3,F2.n.z)
+          out[1].push(g)
+        }
+      }
+    }
+  }
+}
+
+export function mergeInto(g:T.Group,m:T.Material,geos:T.BufferGeometry[],chunk=1500){
+  for(let i=0;i<geos.length;i+=chunk){
+    const mg=mergeGeometries(geos.slice(i,i+chunk).map(x=>x.index?x.toNonIndexed():x),false)
+    if(mg){const mesh=new T.Mesh(mg,m);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh)}
+  }
+}
+
+// A revetment face along a bank. side +1: the river is to the right of the path (north
+// bank), -1: to the left (south bank). Batter: how far the top leans back (m).
+function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number,batter:number,mat:T.Material,cap:T.Material){
+  const pos:number[]=[],uv:number[]=[],idx:number[]=[]
+  const rows=7
+  const n=Math.ceil((s1-s0)/1.5)
+  for(let i=0;i<=n;i++){
+    const s=s0+(s1-s0)*i/n,a=p.at(s),d=p.dir(s,2)
+    const lx=d.dz*side,lz=-d.dx*side          // away from the river (into the bank)
+    const H=top(s)
+    for(let k=0;k<=rows;k++){
+      const t=k/rows,y=WATER-1.5+(H-(WATER-1.5))*t
+      const back=batter*Math.pow(t,1.3)
+      pos.push(a.x+lx*back,y,a.z+lz*back)
+      uv.push(s/4,y/4)
+    }
+  }
+  const M=rows+1
+  for(let i=0;i<n;i++)for(let k=0;k<rows;k++){
+    const a=i*M+k,b=a+1,c=a+M,d=c+1
+    // the face looks toward the river
+    if(side>0)idx.push(a,c,b,b,c,d);else idx.push(a,b,c,b,d,c)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(idx);g.computeVertexNormals()
+  const grp=new T.Group()
+  grp.add(new T.Mesh(g,mat))
+  // a coping strip on top, running back 2.5 m (covers the gap to the terrain)
+  const cp:number[]=[],cu:number[]=[],ci:number[]=[]
+  for(let i=0;i<=n;i++){
+    const s=s0+(s1-s0)*i/n,a=p.at(s),d=p.dir(s,2),lx=d.dz*side,lz=-d.dx*side,H=top(s)
+    for(const b of [batter-.05,batter+.45,batter+3]){cp.push(a.x+lx*b,H+(b<batter+.4?.05:.0),a.z+lz*b);cu.push(s/2,b/2)}
+  }
+  for(let i=0;i<n;i++)for(let k=0;k<2;k++){
+    const a=i*3+k,b=a+1,c=a+3,d=c+1
+    if(side>0)ci.push(a,c,b,b,c,d);else ci.push(a,b,c,b,d,c)
+  }
+  const cg=new T.BufferGeometry()
+  cg.setAttribute('position',new T.Float32BufferAttribute(cp,3));cg.setAttribute('uv',new T.Float32BufferAttribute(cu,2))
+  cg.setIndex(ci);cg.computeVertexNormals()
+  grp.add(new T.Mesh(cg,cap))
+  return grp
+}
+
+export function faceOf(p:Path,side:number,top:(s:number)=>number,batter:number):Face{
+  return (s:number,t:number)=>{
+    const a=p.at(s),d=p.dir(s,2),lx=d.dz*side,lz=-d.dx*side,H=top(s)
+    const y0=WATER-.2,y=y0+(H-y0)*Math.min(1,t)
+    const back=batter*Math.pow(Math.min(1,(y-(WATER-1.5))/(H-(WATER-1.5))),1.3)
+    return {p:new T.Vector3(a.x+lx*back,y,a.z+lz*back),n:new T.Vector3(-lx,0,-lz),h:H-y0}
+  }
+}
+
+export const WATER_MAT=()=>{
+  const m=new T.MeshStandardMaterial({color:0x27302a,roughness:.04,metalness:0})
+  m.userData.water=true;m.name='water'
+  return m
+}
+
+// The water surface: a strip between the two bank lines.
+function waterSurface(L:Lines){
+  const N=L.riverN,S=L.riverS
+  const pos:number[]=[],uv:number[]=[],idx:number[]=[]
+  // walk along the north bank, find the matching south point by projection
+  const steps=Math.ceil(N.len/2)
+  for(let i=0;i<=steps;i++){
+    const a=N.at(N.len*i/steps),pr=S.project(a.x,a.z),b=S.at(pr.s)
+    for(const [p,k] of [[a,0],[b,1]] as [{x:number,z:number},number][]){
+      // run a little under the revetments
+      const cx=(a.x+b.x)/2,cz=(a.z+b.z)/2,dx=p.x-cx,dz=p.z-cz,l=Math.hypot(dx,dz)||1
+      pos.push(p.x+dx/l*.6,WATER,p.z+dz/l*.6);uv.push(p.x/8,p.z/8);void k
+    }
+  }
+  for(let i=0;i<steps;i++){const a=i*2,b=a+1,c=a+2,d=a+3;idx.push(a,b,c,b,d,c)}
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(idx);g.computeVertexNormals()
+  // make sure it faces up
+  const n=g.attributes.normal;if(n.getY(0)<0){g.setIndex(idx.map((_,j)=>idx[j-(j%3)+[0,2,1][j%3]]));g.computeVertexNormals()}
+  return g
+}
+
+export function buildCanyon(L:Lines,B:Banks){
+  const g=new T.Group()
+  g.add(new T.Mesh(waterSurface(L),WATER_MAT()))
+  const wallN=wallMat('#8d8a82',11,true),wallS=wallMat('#7f7c75',23,false)
+  const cap=concrete('#8f8b83',false)
+  const sN0=L.riverN.project(-110,-45).s,sN1=L.riverN.project(680,300).s
+  const sS0=L.riverS.project(-110,-30).s,sS1=L.riverS.project(680,320).s
+  g.add(revetment(L.riverN,1,B.north,sN0,sN1,.9,wallN,cap))
+  g.add(revetment(L.riverS,-1,B.south,sS0,sS1,1.6,wallS,cap))
+  // Ivy: dense on the south (station) bank, patchy on the north.
+  const tones=[0x1d3214,0x34561f,0x4f7a2c,0x7c8a34]
+  const iv:T.BufferGeometry[][]=[[],[],[],[]]
+  const fS=faceOf(L.riverS,-1,B.south,1.6),fN=faceOf(L.riverN,1,B.north,.9)
+  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.74,seed:5,drape:.5})
+  ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6})
+  ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3})
+  ivyCover(iv,fN,L.riverN.project(80,15).s,L.riverN.project(560,290).s,{cover:.38,seed:8,density:1.8})
+  iv.forEach((list,i)=>mergeInto(g,ivyMat(tones[i],3+i),list))
+  g.traverse(o=>{if(o instanceof T.Mesh){o.receiveShadow=true;o.castShadow=true}})
+  return g
+}
+
+export type { P2 }

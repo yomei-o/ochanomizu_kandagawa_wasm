@@ -1,0 +1,48 @@
+// Trees and shrubs: street trees along the north-bank road and Hijiri-bashi's approaches,
+// the shrubs on the slope above the Marunouchi tracks, the station's planting. Crowns are
+// clumps of leaf cards (never spheres), with trunks and a few branches.
+import * as T from 'three'
+import { leafy, leafMat, random, at as place, bunch } from '../scene/kit'
+import type { Lines } from './osm'
+import type { Ground } from './ground'
+import { MARU } from './canyon'
+
+type Tree={x:z,z:number,h:number,w:number,tone:'green'|'autumn'|'dark'}
+type z=number
+
+export function buildGreen(L:Lines,ground:Ground){
+  const r=random(91)
+  const trees:Tree[]=[]
+  // the road along the north bank (外堀通り): zelkova and ginkgo, some turning
+  const road=L.riverN.offset(19,2)
+  for(let s=road.project(-60,-50).s;s<road.project(330,120).s;s+=9+r()*5){
+    const a=road.at(s)
+    trees.push({x:a.x,z:a.z,h:7+r()*5,w:3+r()*2.5,tone:r()<.35?'autumn':'green'})
+  }
+  // the slope between the Marunouchi tracks and the road: shrubs and small trees
+  const slope=L.maruB.offset(7,2)
+  for(let s=slope.project(5,-20).s;s<slope.project(75,25).s;s+=9+r()*8){
+    const a=slope.at(s)
+    trees.push({x:a.x,z:a.z,h:1.2+r()*1.5,w:1.5+r()*1.5,tone:r()<.25?'autumn':'dark'})
+  }
+  // a few trees at the station's east end and on the south street
+  for(const [x,z] of [[-30,62],[-18,66],[40,70],[70,78],[100,92]])trees.push({x,z,h:7+r()*4,w:3+r()*2,tone:'green'})
+  const out:T.BufferGeometry[][]=[[],[],[],[]]
+  const outA:T.BufferGeometry[][]=[[],[],[],[]]
+  const trunks:T.BufferGeometry[]=[]
+  const tr=new T.CylinderGeometry(.09,.16,1,6);tr.translate(0,.5,0)
+  for(const t of trees){
+    const y=t.x>-12&&t.x<82&&t.h<7?MARU-.4+Math.max(0,ground.height(t.x,t.z)-MARU)*.5:ground.height(t.x,t.z)
+    trunks.push(place(tr,t.x,y,t.z,1.6,t.h*.55,1.6))
+    for(let k=0;k<3;k++){const b=new T.CylinderGeometry(.04,.07,t.w*.6,5);b.translate(0,t.w*.3,0);trunks.push(place(b,t.x,y+t.h*.45,t.z,1,1,1,r()*6.28,.7+r()*.4))}
+    const tgt=t.tone==='autumn'?outA:out
+    leafy(tgt,r,t.x,y+t.h*.35,t.z,t.w*1.9,t.h*.7,t.w*1.9)
+  }
+  const g=new T.Group()
+  const greens=[0x1f3818,0x355a22,0x4d7a2e,0x6b8a36],autumns=[0x5a3a1a,0x8a5524,0xb07a30,0x9a8a3a]
+  out.forEach((l,i)=>bunch(g,leafMat(greens[i]),l))
+  outA.forEach((l,i)=>bunch(g,leafMat(autumns[i]),l))
+  bunch(g,new T.MeshStandardMaterial({color:0x3b3128,roughness:.9}),trunks)
+  g.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true}})
+  return g
+}

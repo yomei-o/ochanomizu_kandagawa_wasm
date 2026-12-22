@@ -1,0 +1,100 @@
+// Everything on the real ground, shared by the WebGL viewer and the WASM page:
+// GSI elevation and aerial photo, OSM buildings and railways, the modelled gorge,
+// the bridges and the trains. `io` hides fetch (browser) versus files (Node).
+import * as T from 'three'
+import { loadSurfaces, record, walkways, obstacles, setSeason } from '../scene/kit'
+import { Ground, parseDem, buildGround, processPhoto } from './ground'
+import { lines, type Osm, type Lines } from './osm'
+import { banks, canyonHole, buildCanyon, jrRail, MARU } from './canyon'
+import { buildRail } from './rail'
+import { buildTown } from './town'
+import { buildBridge } from './bridge'
+import { buildGreen } from './green'
+import { carModel, timetable, placeCars, type CarModel } from './trains'
+import { PHOTO_VIEW, HB, WATER } from './frame'
+
+export type IO={
+  bin:(name:string)=>Promise<ArrayBuffer>
+  json:(name:string)=>Promise<any>
+  image:(name:string)=>Promise<HTMLCanvasElement>
+  texture:(name:string)=>Promise<T.Texture>
+}
+
+export { PHOTO_VIEW }
+
+// The levelled railway beds over the DEM.
+function override(L:Lines){
+  return (x:number,z:number,h:number)=>{
+    if(x>-160&&x<300){
+      const s=L.riverS.project(x,z)
+      if(s.lat<0&&s.dist<80){
+        const c=L.chuoS.project(x,z)
+        if(c.lat>-4&&c.dist<60)return jrRail(x)-.6
+      }
+    }
+    if(x>-12&&x<82){
+      const n=L.riverN.project(x,z)
+      if(n.lat>0&&n.dist<40){
+        const b=L.maruB.project(x,z)
+        if(b.lat<4.5)return Math.min(h,MARU-.5)
+      }
+    }
+    return h
+  }
+}
+
+export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{},opts:{normals?:boolean,detail?:number}={}){
+  setSeason('summer')
+  const [nearB,farB,osm,nearP,farP]=await Promise.all([
+    io.bin('dem_near.bin'),io.bin('dem_far.bin'),io.json('osm.json') as Promise<Osm>,io.image('photo_near.jpg'),io.image('photo_far.jpg')])
+  await loadSurfaces(io.texture,opts.normals)
+  walkways.length=0;obstacles.length=0
+  record(true)
+  await step('data')
+  const ground=new Ground(parseDem(nearB),parseDem(farB))
+  const L=lines(osm)
+  const B=banks(L,ground)
+  ground.override=override(L)
+  const hole=canyonHole(L)
+  // also leave out the terrain under Hijiri-bashi's deck
+  ground.hole=(x,z)=>hole(x,z)||(x>HB.x0+.5&&x<HB.x1-.5&&z>HB.z0-12&&z<HB.z1+2&&ground.raw(x,z)<17)
+  const world=new T.Group()
+  world.add(buildGround(ground,processPhoto(nearP,640,ground),processPhoto(farP,5000,ground),opts.detail??1))
+  await step('ground')
+  world.add(buildCanyon(L,B))
+  world.add(buildRail(L))
+  world.add(buildBridge())
+  await step('rail')
+  // OSM buildings: everything within 450 m, and the view east to 2.5 km
+  const keep=(x:number,z:number)=>Math.hypot(x,z)<450||(x>0&&Math.abs(Math.atan2(z,x)-.35)<.75)
+  const skip=(x:number,z:number)=>hole(x,z)
+  world.add(buildTown(osm.buildings,ground,skip,{radius:2600,keep}))
+  world.add(buildGreen(L,ground))
+  record(false)
+  await step('town')
+  const tt=timetable(L)
+  const models:CarModel[]=[]
+  for(const k of ['chuo','sobu','maru'] as const)for(const cab of [false,true])models.push(carModel(k,cab))
+  return {world,ground,lines:L,models,timetable:tt,walkways:[...walkways],obstacles:[...obstacles]}
+}
+
+// What the WASM renderer needs besides meshes: where to start, the track frame, the eye
+// height and the lens.
+export function wasmLayout(){
+  const p=PHOTO_VIEW
+  // The WASM camera: yaw about y with 0 looking along -z; our yaw: from +x toward +z.
+  const dx=Math.cos(p.yaw),dz=Math.sin(p.yaw)
+  return {spawn:[p.x,p.z,Math.atan2(-dx,-dz),p.pitch],view:[1,0,p.y,p.fov],region:[-130,-170,660,380,WATER]}
+}
+
+// The cars for the WASM renderer: model index (the order of `models`) and a row-major 3x4.
+export function carFloats(models:CarModel[],places:ReturnType<typeof placeCars>){
+  const out=new Float32Array(places.length*13)
+  places.forEach((c,i)=>{
+    const k=models.findIndex(m=>m.kind===c.kind&&m.cab===c.cab),e=c.m.elements
+    out[i*13]=k
+    // three.js is column-major: row r = e[r], e[4+r], e[8+r], e[12+r]
+    for(let r=0;r<3;r++)for(let q=0;q<4;q++)out[i*13+1+r*4+q]=e[q*4+r]
+  })
+  return out
+}
