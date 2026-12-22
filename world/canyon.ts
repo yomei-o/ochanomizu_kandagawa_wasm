@@ -139,7 +139,7 @@ const CARD=new T.PlaneGeometry(1,1)
 // Cover a wall with ivy. `face(s,t)` gives the point on the wall face at arc length s and
 // height fraction t (0 bottom, 1 top) and the face's outward normal (horizontal).
 type Face=(s:number,t:number)=>{p:T.Vector3,n:T.Vector3,h:number}
-export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,o:{cover:number,seed:number,density?:number,drape?:number,scale?:number}){
+export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,o:{cover:number,seed:number,density?:number,drape?:number,scale?:number,curtains?:number}){
   const r=random(o.seed)
   const dens=o.density??2.6,sc=o.scale??1
   const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),sv=new T.Vector3()
@@ -172,6 +172,22 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
         // shade class: inner layers dark, top layer lit, a few yellowing
         const cls=L<layers-1?0:(r()<.12?3:(t>.6||r()<.45)?2:1)
         out[cls].push(g)
+      }
+      // curtains: where the vine has climbed over the fence it falls back in big bright masses
+      // a few metres long, bulging out from the face
+      if(o.curtains&&k===nUp-1&&fbm(s*.045+o.seed*3,1.7)>1-o.curtains){
+        const len=Math.min(H*.7,2.5+fbm(s*.13,4.1)*6)
+        for(let j=0;j<len;j+=.32){
+          const F3=face(s+(r()-.5)*.8,1-j/H)
+          const bulge=.25+.75*Math.sin(Math.PI*Math.min(1,j/len))*(.6+.6*fbm(s*.3,j*.2))
+          for(let q2=0;q2<3;q2++){
+            v.copy(F3.p).addScaledVector(F3.n,bulge*(.5+r()*.7));v.y+=(r()-.5)*.25
+            e.set(-(.1+r()*.6),Math.atan2(F3.n.x,F3.n.z)+(r()-.5)*1.6,(r()-.5)*3,'YXZ');q.setFromEuler(e);sv.setScalar((.6+r()*.5)*sc);m.compose(v,q,sv)
+            const g=CARD.clone().applyMatrix4(m);g.userData.keepUV=true
+            const nn=new T.Vector3(F3.n.x,.5+r()*.4,F3.n.z).normalize(),na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nn.x,nn.y,nn.z)
+            out[r()<.25?3:r()<.8?2:1].push(g)
+          }
+        }
       }
       // drapes over the top edge, hanging down a little in front of the face
       if(o.drape&&t>.92&&r()<o.drape){
@@ -306,10 +322,10 @@ export function buildCanyon(L:Lines,B:Banks){
     mergeInto(g,wallS,list)
   }
   // Ivy: dense on the south (station) bank, patchy on the north.
-  const tones=[0x3a5621,0x557a2a,0x7da23a,0xa6aa48]
+  const tones=[0x3a5621,0x557a2a,0x86aa3c,0xb0b44c]
   const iv:T.BufferGeometry[][]=[[],[],[],[]]
   const fS=faceOf(L.riverS,-1,B.south,1.6),fN=faceOf(L.riverN,1,B.north,.9)
-  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6})
+  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45})
   ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6})
   ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3})
   ivyCover(iv,fN,L.riverN.project(80,15).s,L.riverN.project(560,290).s,{cover:.38,seed:8,density:1.8})

@@ -37,14 +37,14 @@ export function buildGreen(L:Lines,ground:Ground){
     const tgt=t.tone==='autumn'?outA:out
     // a crown of several clumps at the ends of the main branches (an irregular outline
     // with sky between, not a ball), and a few branches showing
-    const nb=7+Math.floor(r()*6)
+    const nb=10+Math.floor(r()*7)
     for(let k=0;k<nb;k++){
       const a=r()*6.283,up=.45+r()*.45,reach=t.w*(.35+r()*.6)
       const bx=t.x+Math.cos(a)*reach,bz=t.z+Math.sin(a)*reach,by=y+t.h*up
       const len=Math.hypot(reach,t.h*up-t.h*.45)
       const b=new T.CylinderGeometry(.03,.07,len,5);b.translate(0,len/2,0)
       trunks.push(place(b,t.x,y+t.h*.45,t.z,1,1,1,-a,-Math.atan2(reach,t.h*up-t.h*.45)))
-      const cw=t.w*(.3+r()*.3),ch=t.h*(.12+r()*.14)
+      const cw=t.w*(.22+r()*.25),ch=t.h*(.1+r()*.12)
       // autumn crowns are thinning: keep a share of the cards, the twigs show
       const tmp:T.BufferGeometry[][]=[[],[],[],[]]
       leafy(tmp,r,bx,by-ch*.3,bz,cw,ch,cw*(.7+r()*.5))

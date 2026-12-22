@@ -373,7 +373,7 @@ static void setupEra(Era& e) {
     // cloud in the south-west; soft light from above, no hard shadows.
     e.sun=normalize({-.45f,.75f,.48f});e.sunPower={1.1f,1.05f,1.0f};
     e.fog={.66f,.68f,.73f};e.fogDensity=.00045f;e.exposure=1;e.skyGain=1.15f;
-    e.skyView=.62f;e.skySat=1.3f;e.skyPolar=0;
+    e.skyView=.7f;e.skySat=1.3f;e.skyPolar=0;
     e.groundAlbedo=.18f;e.glow={.05f,.05f,.055f};e.hazeDist=2500;e.bloom=.05f;e.sat=1.08f;e.contrast=1.1f;
     e.agx=true;e.autoExposure=true;e.aeBias=-.15f;
     e.shadowTint={.98f,.99f,1.02f};e.lightTint={1.01f,1.f,.99f};

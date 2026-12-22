@@ -73,7 +73,7 @@ int main(int argc,char** argv){
     if(fair){
       dens=sstep(.58f,.78f,big*.55f+rolls*.45f+lump*.25f-.06f);
     }else{
-      dens=clamp01(.5f+(big-.5f)*1.9f+(rolls-.5f)*1.6f+(lump-.5f)*.9f);
+      dens=clamp01(.44f+(big-.5f)*2.1f+(rolls-.5f)*1.6f+(lump-.5f)*.9f);
     }
     // overcast with breaks: the thinnest seams open onto a pale blue
     float A=fair?dens*.97f:.08f+.92f*sstep(.12f,.42f,dens);

@@ -78,7 +78,8 @@ function facade(kind:Kind,seed:number){
         // ribbon windows with mullions every 1.6 m, a spandrel band
         const wy=y+sh*.28,wh=sh*.5
         g.fillStyle='#8c9196';g.fillRect(0,wy-3,W,wh+6)
-        for(let b=0;b<8;b++){g.fillStyle=glass();g.fillRect(b*W/8+3,wy,W/8-6,wh)
+        g.fillStyle='rgba(20,22,24,.4)';g.fillRect(0,wy-3,W,8)
+        for(let b=0;b<8;b++){g.fillStyle=glass();g.fillRect(b*W/8+3,wy+5,W/8-6,wh-5)
           if(r()<.3){g.fillStyle='rgba(235,232,222,.75)';g.fillRect(b*W/8+3,wy,W/8-6,wh*(.15+r()*.5))}}
         g.fillStyle='rgba(255,255,255,.12)';g.fillRect(0,wy,W,4)
         g.fillStyle='rgba(60,55,50,.15)';g.fillRect(0,y+sh-5,W,5)
@@ -90,6 +91,9 @@ function facade(kind:Kind,seed:number){
           g.fillStyle='#a9aca9';g.fillRect(x-4,wy-4,ww+8,wh+8)
           g.fillStyle=glass();g.fillRect(x,wy,ww,wh)
           g.fillStyle='#b9bcba';g.fillRect(x+ww/2-2,wy,4,wh)
+          // the reveal: the window sits back in the wall (shadow under the head and one jamb), a lit sill
+          g.fillStyle='rgba(20,22,24,.45)';g.fillRect(x,wy,ww,wh*.16);g.fillRect(x,wy,ww*.06,wh)
+          g.fillStyle='rgba(255,255,255,.35)';g.fillRect(x-5,wy+wh+4,ww+10,4)
           if(r()<.3){g.fillStyle='rgba(235,230,215,.8)';g.fillRect(x,wy,ww,wh*(.2+r()*.5))}
           if(r()<.35){g.fillStyle='#c4c3bd';g.fillRect(x+ww+8,wy+wh*.55,30,20);g.fillStyle='#8a8985';g.fillRect(x+ww+10,wy+wh*.55+4,12,12)}
           // rust run from the AC/railing
@@ -150,7 +154,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     }
     const minH=b.mh??(b.ml?b.ml*3.35:0)
     if(h-minH<1)continue
-    const kind:Kind=h>85?'glass':h>55?(hr<.8?'glass':'office'):h>28?(hr<.3?'glass':hr<.75?'office':'flats'):area<200?(hr<.55?'old':hr<.8?'tile':'flats'):(hr<.4?'office':hr<.7?'tile':hr<.85?'flats':'old')
+    // curtain walls are the towers; the mid-rises are tiled, painted or panelled with windows and balconies
+    const kind:Kind=h>85?'glass':h>55?(hr<.6?'glass':'office'):h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
     let pts=ring.slice(0,-1)
     if(ringArea(ring)<0)pts=[...pts].reverse()
     const variant=Math.floor(hash(hx,hz,8)*3)
@@ -250,6 +255,50 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         bx.deleteAttribute('uv');bx.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*2),2))
         bx.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*3).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3))
         clutter.push(bx)
+      }
+    }
+    const cbox=(w:number,hh:number,dd:number,x:number,y:number,z:number,ry:number,hex:number|T.Color)=>{
+      const bx=new T.BoxGeometry(w,hh,dd);bx.rotateY(ry);bx.translate(x,y,z)
+      bx.deleteAttribute('uv');bx.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*2),2))
+      const cc=hex instanceof T.Color?hex:new T.Color(hex);bx.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*3).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3))
+      clutter.push(bx)}
+    const cyl=(r1:number,hh:number,x:number,y:number,z:number,hex:number)=>{
+      const c3=new T.CylinderGeometry(r1,r1,hh,10);c3.translate(x,y,z)
+      c3.deleteAttribute('uv');c3.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(c3.attributes.position.count*2),2))
+      const cc=new T.Color(hex);c3.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(c3.attributes.position.count*3).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3))
+      clutter.push(c3.toNonIndexed())}
+    if(d<900&&!b.part){
+      // the parapet round the roof (glass towers: a metal crown)
+      const roofPts=setback?pts.map(p=>{const rad=Math.sqrt(area/Math.PI),k=Math.max(.55,1-1.8/rad);return [cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]}):pts
+      const pc=kind==='glass'?new T.Color(0x6a7074):col.clone().multiplyScalar(.9)
+      const ph=kind==='glass'?2.2:.9+.4*hash(hx,hz,40)
+      for(let i=0;i<roofPts.length;i++){const a=roofPts[i],c2=roofPts[(i+1)%roofPts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<.5)continue
+        cbox(l+.2,ph,.22,(a[0]+c2[0])/2,top+ph/2,(a[1]+c2[1])/2,Math.atan2(c2[0]-a[0],c2[1]-a[1])+Math.PI/2,pc)}
+      if(kind!=='glass'&&area>40&&area<500&&hash(hx,hz,41)<.4){   // an elevated water tank
+        const x=cx+(hash(hx,hz,42)-.5)*2,z=cz+(hash(hx,hz,43)-.5)*2
+        cyl(.85,1.5,x,top+1.2+.75,z,0xb8b6ae);for(const [u,v] of [[-.6,-.6],[.6,-.6],[-.6,.6],[.6,.6]])cbox(.1,1.2,.1,x+u,top+.6,z+v,0,0x6c6c68)
+      }
+      if(h>24&&hash(hx,hz,44)<.35){const x=cx+(hash(hx,hz,45)-.5)*3,z=cz+(hash(hx,hz,46)-.5)*3,ah=3+hash(hx,hz,47)*6;cyl(.05,ah,x,top+ah/2,z,0x8a8a86)}
+      if(kind!=='glass'&&d<600&&h<40&&hash(hx,hz,48)<.12){   // a rooftop billboard frame (blank panel)
+        const ry=hash(hx,hz,49)*3;cbox(5.5,2.4,.15,cx,top+2.6,cz,ry,[0xe8e6e0,0xb83a2e,0x2a5a8a][Math.floor(hash(hx,hz,50)*3)])
+        for(const u of [-2.2,0,2.2])cbox(.12,1.4,.12,cx+Math.cos(ry)*u,top+.7,cz-Math.sin(ry)*u,ry,0x5a5a56)
+      }
+    }
+    // balconies with solid parapets and clutter on the flats facing the gorge
+    if(kind==='flats'&&d<360&&!b.part){
+      let best=-1,bi=0
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<5)continue
+        const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
+      if(best>0){
+        const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
+        const ry=Math.atan2(tx,tz)-Math.PI/2,mx=(a[0]+c2[0])/2,mz=(a[1]+c2[1])/2
+        const nf=Math.floor((top-y0)/storey)
+        for(let f=1;f<nf;f++){
+          const yy=y0+.8+f*storey
+          cbox(l-.4,.16,1.0,mx+nx*.5,yy,mz+nz*.5,ry,0xd8d6d0)
+          cbox(l-.4,1.0,.1,mx+nx*1.0,yy+.55,mz+nz*1.0,ry,col.clone().lerp(new T.Color(0xf0eee8),.5))
+          for(let u=-l/2+1;u<l/2-1;u+=bay){if(hash(hx+u,hz+f,51)<.35)cbox(.8,.55,.3,mx+tx*u+nx*.35,yy+.36,mz+tz*u+nz*.35,ry,0xd0cec6)}
+        }
       }
     }
     count++
