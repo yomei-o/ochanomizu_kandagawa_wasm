@@ -235,7 +235,7 @@ export function ivyMat(tone:number,seed=3){
     }
   },{rough:.8})
   m.alphaTest=.5;m.side=T.DoubleSide;m.userData.organic=true
-  m.userData.gain=2.4   // the ivy mat glows with the light through and between its leaves (the photo)
+  m.userData.gain=SEASON==='spring'?2.25:2.4   // the ivy mat glows with the light through and between its leaves (the photo); the thin fresh spring leaves less (they washed out to a pale yellow-green where the open sky lights them)
   m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
   ivyMats.set(key,m)
   return m
@@ -300,8 +300,10 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
             v.copy(F3.p).addScaledVector(F3.n,bulge*(.5+r()*.7));v.y+=(r()-.5)*.25
             e.set(-(.1+r()*.6),Math.atan2(F3.n.x,F3.n.z)+(r()-.5)*1.6,(r()-.5)*3,'YXZ');q.setFromEuler(e);sv.setScalar((.6+r()*.5)*sc);m.compose(v,q,sv)
             const g=CARD.clone().applyMatrix4(m);g.userData.keepUV=true
-            const nn=new T.Vector3(F3.n.x,.5+r()*.4,F3.n.z).normalize(),na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nn.x,nn.y,nn.z)
-            if(!no(v))out[r()<.25?3:r()<.8?2:1].push(g)
+            // (spring: the new leaves of the curtains thinner and less turned to the sky, darker tones:
+            // they washed out to a pale yellow-green block in the high sun)
+            const SPRc=SEASON==='spring',nn=new T.Vector3(F3.n.x,SPRc?.22+r()*.3:.5+r()*.4,F3.n.z).normalize(),na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nn.x,nn.y,nn.z)
+            if(!no(v))out[SPRc?(r()<.08?3:r()<.55?2:r()<.85?1:0):(r()<.25?3:r()<.8?2:1)].push(g)
           }
         }
       }
