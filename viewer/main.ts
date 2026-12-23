@@ -153,6 +153,55 @@ async function main(){
       }
     }
   }
+  // windows: the room behind each pane (interior mapping), as render.cpp does for the WASM page
+  // (the facade's alpha marks the glass): back wall, side walls, floor and ceiling of a room one
+  // bay wide and winDepth bays deep, a few rooms lit, some with their blinds half down.
+  world.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    const m=o.material as T.MeshStandardMaterial
+    if(!m||!m.map||!m.userData?.winBays||m.userData.winPatched)return
+    m.userData.winPatched=true
+    const ud=m.userData,prev=m.onBeforeCompile,pk=m.customProgramCacheKey()
+    m.onBeforeCompile=(sh,r)=>{
+      prev?.call(m,sh,r)
+      sh.uniforms.winLit={value:ud.winLit??.1};sh.uniforms.winDepth={value:ud.winDepth??1.5};sh.uniforms.winBlind={value:ud.winBlind??.4}
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWinP;')
+        .replace('#include <project_vertex>','#include <project_vertex>\nvWinP=(modelMatrix*vec4(transformed,1.)).xyz;')
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWinP;uniform float winLit,winDepth,winBlind;')
+        .replace('#include <map_fragment>',`#include <map_fragment>
+          float roomK=0.;vec3 roomCol=vec3(0.),roomEm=vec3(0.);
+          {
+            float ga=texture2D(map,vMapUv).a;
+            vec3 dpx=dFdx(vWinP),dpy=dFdy(vWinP);vec2 dux=dFdx(vMapUv),duy=dFdy(vMapUv);
+            float det=dux.x*duy.y-dux.y*duy.x;
+            if(ga<.74&&abs(det)>1e-14){
+              vec3 dpdu=(dpx*duy.y-dpy*dux.y)/det,dpdv=(dpy*dux.x-dpx*duy.x)/det;
+              float bayM=length(dpdu)*.25,stM=length(dpdv)*.25;
+              vec3 tu=normalize(dpdu),tv=normalize(dpdv),nn=normalize(cross(tu,tv));
+              vec3 vd=normalize(vWinP-cameraPosition);
+              if(dot(nn,vd)>0.)nn=-nn;
+              vec2 cell=vMapUv*4.,id=floor(cell),f=fract(cell);
+              vec3 p=vec3(f,0.),d=vec3(dot(vd,tu)/bayM,dot(vd,tv)/stM,max(1e-4,dot(vd,-nn))/(bayM*winDepth));
+              vec3 tt=(step(0.,d)-p)/d;
+              float t=min(min(tt.x,tt.y),tt.z);vec3 h=p+d*t;
+              float hs=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453);
+              vec3 wall=mix(vec3(.62,.58,.52),vec3(.5,.52,.54),fract(hs*5.7));
+              vec3 c=t==tt.z?wall*.75:(t==tt.y?(d.y>0.?vec3(.8,.79,.76):vec3(.32,.27,.22)):wall*.6);
+              c*=1.-.55*h.z;
+              float lit=step(hs,winLit);
+              roomEm=lit*c*vec3(1.,.86,.66)*.55;
+              // blinds: some panes covered from the top
+              float blind=step(fract(hs*7.31),winBlind)*step(1.-(.25+.6*fract(hs*3.17)),f.y);
+              c=mix(c*.35,vec3(.78,.76,.7)*.6,blind);roomEm*=1.-blind*.7;
+              roomCol=c;roomK=.6;
+            }
+          }`)
+        .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,roomCol*.5,roomK);')
+        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=roomEm*roomK;')
+    }
+    m.customProgramCacheKey=()=>pk+'|win'
+    m.needsUpdate=true
+  })
   // trains
   const proto=new Map<string,T.Group>();for(const mm of models)proto.set(mm.name,mm.group)
   const trainGroup=new T.Group();scene.add(trainGroup)
