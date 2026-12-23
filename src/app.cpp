@@ -306,7 +306,9 @@ API uint32_t* tp_frame(float dt,int w,int h) {
   // A longer lens than a game's: the mountains stand up behind the station.
   c.fovY=aspect<1?std::clamp(60+(1-aspect)*28,60.f,78.f):std::clamp(56-(aspect-1)*8,44.f,56.f);
   // A scene may ask for its own lens (the photo's, about 40 degrees across).
-  if(app->scene.view[3]>0)c.fovY=aspect<1?app->scene.view[3]*1.6f:app->scene.view[3]*std::clamp(1.333f/aspect,.8f,1.2f);
+  // view[3] is the vertical angle at 4:3; wider screens keep its horizontal angle (the photo's
+  // width), so a 16:9 window crops the top and bottom instead of adding road at the sides.
+  if(app->scene.view[3]>0)c.fovY=aspect<1?app->scene.view[3]*1.6f:2*std::atan(std::tan(app->scene.view[3]*.00872665f)*std::clamp(1.333f/aspect,.6f,1.2f))*57.29578f;
   app->stats=render(app->scene,app->era,c,f,app->cars,&app->mirror,(float)app->time);
   tonemap(app->scene,app->era,f);
   if(app->fade>0){

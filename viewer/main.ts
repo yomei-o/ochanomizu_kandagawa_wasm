@@ -9,6 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { loadWorld, PHOTO_VIEW } from '../world/build'
+import { fovFor } from '../world/frame'
 import { placeCars } from '../world/trains'
 import { browserIO } from '../web/io'
 import { base } from '../web/surfaces'
@@ -165,7 +166,8 @@ async function main(){
   }
   placeTrains()
 
-  const camera=new T.PerspectiveCamera(Number(params.get('fov')??PHOTO_VIEW.fov),innerWidth/innerHeight,.1,9000)
+  const camFov=()=>params.get('fov')?Number(params.get('fov')):fovFor(innerWidth/innerHeight)
+  const camera=new T.PerspectiveCamera(camFov(),innerWidth/innerHeight,.1,9000)
   const look={yaw:PHOTO_VIEW.yaw,pitch:PHOTO_VIEW.pitch}
   camera.position.set(PHOTO_VIEW.x,PHOTO_VIEW.y,PHOTO_VIEW.z)
   const views:Record<string,{x:number,y:number,z:number,yaw:number,pitch:number}>={
@@ -194,7 +196,7 @@ async function main(){
         vec2 d=vUv-.5;v*=1.-.35*dot(d,d);gl_FragColor=vec4(v,c.a);}`}))
   composer.addPass(new SMAAPass())
   addEventListener('resize',()=>{
-    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
+    camera.aspect=innerWidth/innerHeight;camera.fov=camFov();camera.updateProjectionMatrix()
     renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight)
   })
   const keys=new Set<string>()

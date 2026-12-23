@@ -71,7 +71,7 @@ int main(int argc,char** argv) {
   int W=argc>6?atoi(argv[5]):1400,H=argc>6?atoi(argv[6]):1050;
   cam.fovY=scene.view[3];
   if(argc>12){cam.pos={(float)atof(argv[7]),(float)atof(argv[8]),(float)atof(argv[9])};cam.yaw=(float)atof(argv[10]);cam.pitch=(float)atof(argv[11]);cam.fovY=(float)atof(argv[12]);}
-  else{float aspect=(float)W/H;cam.fovY=scene.view[3]*std::min(1.2f,std::max(.8f,1.333f/aspect));}
+  else{float aspect=(float)W/H;cam.fovY=2*std::atan(std::tan(scene.view[3]*.00872665f)*std::min(1.2f,std::max(.6f,1.333f/aspect)))*57.29578f;}
   int ei=0;
   for(size_t i=0;i<scene.eras.size();i++)if(scene.eras[i].name==era)ei=(int)i;
   tp::Frame f,mirror;f.resize(W,H);

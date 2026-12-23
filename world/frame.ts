@@ -20,7 +20,11 @@ export const HB={x0:-11.5,x1:10.6,z0:-46,z1:50}
 // The photographer's view (both reference photos): from the east railing of
 // Hijiri-bashi, over the river, looking east-south-east down the canyon.
 // yaw: radians from +x toward +z (south); pitch down negative. fov: vertical, 4:3.
-export const PHOTO_VIEW={x:10.55,z:-8,y:DECK+1.55,yaw:.49,pitch:-.13,fov:50}
+// fov: vertical at 4:3 (63.7 deg across, the iPhone 1x lens); wider windows keep the width.
+// Framed on a 16:9 crop of the photo with its horizon 40 % down: the mansion and towers at the
+// left edge, the river from the bottom centre, the ivy and the platforms on the right.
+export const PHOTO_VIEW={x:10.55,z:-8,y:DECK+1.55,yaw:.53,pitch:-.065,fov:50}
+export const fovFor=(aspect:number,fov=PHOTO_VIEW.fov)=>aspect<1?fov*1.6:2*Math.atan(Math.tan(fov*Math.PI/360)*Math.min(1.2,Math.max(.6,1.333/aspect)))*180/Math.PI
 
 // Indirect light probes (bake/gi.mjs): a grid in the track frame over the canyon.
 export const GI={u0:-30,v0:-140,y0:-1,nu:146,nv:94,ny:12,pu:3,pv:3,py:2.6}
