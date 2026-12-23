@@ -24,6 +24,18 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   {const sw=L.sotobori.offset(7.5+2.3,2)
    for(let s=sw.project(-10,-40).s;s<sw.len;s+=12+r()*6){const a=sw.at(s);if(a.x>330)break
      trees.push({x:a.x,z:a.z,h:6+r()*3,w:2+r()*1.4,tone:r()<.3?'autumn':'green'})}}
+  // the bank between the Marunouchi cutting and Sotobori-dori's fence (the photo's left): a steep
+  // wooded slope, shrubs thick on it and a few trees, not a lawn
+  for(let x=-5;x<110;x+=3.2)for(let z=-45;z<30;z+=3.2){
+    const jx=x+(r()-.5)*2.4,jz=z+(r()-.5)*2.4
+    const b=L.maruB.project(jx,jz),a=L.maruA.project(jx,jz),sb=L.sotobori.project(jx,jz)
+    if(b.dist>40||sb.dist>40)continue
+    const outside=Math.min(Math.abs(a.lat),Math.abs(b.lat))>4.5&&(b.lat>0)===(a.lat>0)
+    const n=L.riverN.project(jx,jz)
+    if(!outside||sb.lat>-6.5||n.lat<1.5||ground.height(jx,jz)<4.5)continue   // not down in the gorge
+    const big=r()<.12
+    trees.push({x:jx,z:jz,h:big?6+r()*4:1.4+r()*1.8,w:big?2.6+r()*1.5:1.4+r()*1.4,tone:r()<.2?'autumn':big?'green':'dark'})
+  }
   // the slope between the Marunouchi tracks and the road: shrubs and small trees
   const slope=L.maruB.offset(7,2)
   for(let s=slope.project(40,-14).s;s<slope.project(75,25).s;s+=9+r()*8){

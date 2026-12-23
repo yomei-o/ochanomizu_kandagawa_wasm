@@ -40,8 +40,8 @@ const M=()=>({
   fence:mat(0x6c706c,{rough:.6,metal:.4}),
   conc:concrete('#a19d95'),
   concDark:concrete('#7c7871',false),
-  girder:canvasMat(256,256,(c,w,h)=>{c.fillStyle='#c9c8c0';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1.5,streaks:2.2,rust:.6,seed:71})
-    for(let y=0;y<h;y+=64){c.fillStyle='rgba(60,55,50,.18)';c.fillRect(0,y,w,2)}},{repeat:true,rough:.7}),
+  girder:canvasMat(256,256,(c,w,h)=>{c.fillStyle='#e6e5e0';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:.35,streaks:.5,rust:0,seed:71})   // repainted: clean pale grey-white
+    for(let x=0;x<w;x+=128){c.fillStyle='rgba(60,55,50,.08)';c.fillRect(x,0,1,h)}},{repeat:true,rough:.7}),
   green:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#3e7a55';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:.8,streaks:.8,seed:13})},{repeat:true,rough:.6,metal:.2}),
   blue:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#4f6b80';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:1.2,streaks:1,seed:19})},{repeat:true,rough:.65,metal:.2}),
   brick:canvasMat(256,256,(c,w,h)=>{
@@ -218,10 +218,11 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   for(let s=0;s<mid.len;s+=.5){const a=mid.at(s);if(onBridge(a.x,a.z)){if(m0<0)m0=s;m1=s}}
   m0-=2.5;m1+=2.5
   // the pale grey box girder (both sides) and the deck slab
-  put(acc,m.girder,sweep(mid,[[4.3,-.55],[4.3,-2.4],[3.4,-2.9],[-3.4,-2.9],[-4.3,-2.4],[-4.3,-.55],[4.3,-.55]].reverse() as P2[],()=>MARU,{s0:m0,s1:m1,step:1.5,tile:3}))
+  // (the photo: a clean, smooth pale side panel about 2.6 m deep under the track, the bottom flange tucked in)
+  put(acc,m.girder,sweep(mid,[[4.4,-.4],[4.4,-2.95],[3.9,-3.15],[-3.9,-3.15],[-4.4,-2.95],[-4.4,-.4],[4.4,-.4]].reverse() as P2[],()=>MARU,{s0:m0,s1:m1,step:1.5,tile:3}))
   put(acc,m.girder,sweep(mid,[[4.45,-.4],[4.45,-.6],[-4.45,-.6],[-4.45,-.4],[4.45,-.4]].reverse() as P2[],()=>MARU,{s0:m0,s1:m1,step:2,tile:3}))
   // end caps of the box
-  for(const s of [m0,m1]){const a=mid.at(s),d=mid.dir(s);put(acc,m.girder,boxAt(8.6,2.4,.3,a.x,MARU-1.7,a.z,yawOf(d.dx,d.dz)+Math.PI/2))}
+  for(const s of [m0,m1]){const a=mid.at(s),d=mid.dir(s);put(acc,m.girder,boxAt(8.8,2.75,.3,a.x,MARU-1.77,a.z,yawOf(d.dx,d.dz)+Math.PI/2))}
   // abutments down to the water
   for(const s of [m0+.8,m1-.8]){const a=mid.at(s),d=mid.dir(s);put(acc,m.concDark,boxAt(9.5,MARU-2.9-WATER+1.5,2.2,a.x,(MARU-2.9+WATER-1.5)/2,a.z,yawOf(d.dx,d.dz)+Math.PI/2))}
   // handrails and posts along both sides of the open section, a cable trough
