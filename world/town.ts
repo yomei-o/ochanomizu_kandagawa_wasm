@@ -129,7 +129,7 @@ function lobbyMaterial(){
   return m
 }
 
-function facade(kind:Kind,seed:number){
+function facade(kind:Kind,seed:number,grid=false){
   const S=512
   const c=document.createElement('canvas');c.width=S;c.height=S
   const g=c.getContext('2d')!
@@ -148,8 +148,13 @@ function facade(kind:Kind,seed:number){
       if(r()<.015){g.fillStyle='rgba(120,124,120,.25)';g.fillRect(x+2,y+3,W/8-4,(sh-6)*(.3+r()*.5))}
     }
     // the floor bands: opaque spandrel panels, matt and lighter than the glass
-    for(let f=0;f<4;f++){g.fillStyle='rgb(112,122,128)';g.fillRect(0,f*sh+sh-9,W,7)}   // slim spandrels: the floor lines
-    for(let b=0;b<=8;b++){g.fillStyle='rgba(150,158,164,.5)';g.fillRect(b*W/8-1,0,2,H)}   // thin aluminium mullions
+    // (the photo: the deep vertical mullions read as dark lines every pane, the floor lines only
+    // faintly; matt paint a little lighter than the glass, so they mirror little and stay dark in
+    // the shade beside the bright reflections)
+    for(let f=0;f<4;f++){g.fillStyle='rgb(64,74,82)';g.fillRect(0,f*sh+sh-6,W,4)}   // slim spandrels: faint floor lines, mostly mirror
+    // the grid wall (the slim tower on the left of the photo): transoms as strong as the mullions
+    if(grid)for(let f=0;f<4;f++){g.fillStyle='rgb(112,120,126)';g.fillRect(0,f*sh+sh-7,W,6);g.fillStyle='rgba(30,34,38,.45)';g.fillRect(0,f*sh+sh-1,W,2)}
+    for(let b=0;b<=8;b++){g.fillStyle='rgb(112,120,126)';g.fillRect(b*W/8-3,0,6,H);g.fillStyle='rgba(30,34,38,.5)';g.fillRect(b*W/8+2,0,2,H)}   // deep mullions, the shadowed side darker
   }else if(kind==='wood'){
     // old wooden houses: mortar or corrugated sheet over the frame, small aluminium sashes with
     // frosted glass, a balcony door, a vent, rain marks under the sills; one tile is 4 storeys
@@ -348,7 +353,9 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       :pick([['office',.2],['tile',.2],['flats',.2],['old',.15],['panel',.1],['hotel',.1],['grid',.05]]))
     let pts=ring.slice(0,-1)
     if(ringArea(ring)<0)pts=[...pts].reverse()
-    const variant=Math.floor(hash(hx,hz,8)*3)
+    // (glass: variant 2 is the grid wall, only the slim towers on the left of the photo)
+    const gridTower=b.key==='13101-bldg-11322'||b.key==='13101-bldg-9067'
+    const variant=kind==='glass'?(gridTower?2:Math.floor(hash(hx,hz,8)*2)):Math.floor(hash(hx,hz,8)*3)
     // true-scale modules (world/facade.ts), each building a few per cent off the type's
     const mod=kind==='glass'?[1.6,3.9]:kind==='wood'?[2.6,3.1]:MODULE[kind]
     const storey=mod[1]*(kind==='glass'?1:.96+.08*hash(hx,hz,6))
@@ -648,7 +655,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
           const ph=-uo*4*bay
           for(let k=Math.ceil((lo+.4-ph)/bay);k*bay+ph<hi-.4;k++){
             const t=(k*bay+ph-a0)/(a1-a0)*l;if(t<.4||t>l-.4)continue
-            cbox(.32,h-.4,.2,a[0]+tx*t+nx*.1,y0+(h-.4)/2,a[1]+tz*t+nz*.1,ry,light)
+            if(whiteTower)cbox(.55,h-.4,.75,a[0]+tx*t+nx*.37,y0+(h-.4)/2,a[1]+tz*t+nz*.37,ry,light)   // the stone tower: deep ribs, a dark gap between
+            else cbox(.32,h-.4,.2,a[0]+tx*t+nx*.1,y0+(h-.4)/2,a[1]+tz*t+nz*.1,ry,light)
           }
         }
         // slab bands at the floor lines, the cornice on top
@@ -781,7 +789,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
   const kinds:Kind[]=['glass','wood',...FKINDS]
   kinds.forEach((k,i)=>{for(let v=0;v<3;v++){
     if(!geos[k+v].length)continue
-    const map=k==='glass'||k==='wood'?facade(k,11+i*7+v*101):facadeTex(k,11+i*7+v*101)
+    const map=k==='glass'||k==='wood'?facade(k,11+i*7+v*101,k==='glass'&&v===2):facadeTex(k,11+i*7+v*101)
     const m=new T.MeshStandardMaterial({vertexColors:true,map,roughness:k==='glass'?.06:.85,metalness:k==='glass'?.75:0})
     m.name='facade_'+k;m.userData.weather=k==='wood'?.45:k==='old'?.15:k==='tile'?.1:.06
     if(k!=='glass'&&k!=='wood')Object.assign(m.userData,winData(k))
