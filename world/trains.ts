@@ -219,19 +219,23 @@ export function timetable(L:Lines):{runs:Run[],period:number}{
   // JR: stop at Ochanomizu's platforms (heads at the platform ends), 25-45 s dwell
   const cE=L.chuoN,cW=L.chuoS.reversed(),sE=L.sobuA,sW=L.sobuB.reversed()
   const jy=(P:Path)=>(s:number)=>jrRail(P.at(s).x),sy=(P:Path)=>(s:number)=>sobuRail(P.at(s).x)
-  const runs:Run[]=[
+  const base:Run[]=[
     {kind:'maru',path:mW,y:()=>MARU,cars:6,len:18,gap:.5,visible:s=>s>mWs-16&&s<mWn+16,head:maruW},
     {kind:'maru',path:mE,y:()=>MARU,cars:6,len:18,gap:.5,visible:s=>s>mEn-16&&s<mEs+16,head:maruE},
     // Chuo rapid eastbound: left platform 4 at t=-20, pulling away east along the gorge at t=0 (the
     // platform by the river clear, as in the photo)
-    {kind:'chuo',path:cE,y:jy(cE),cars:10,len:20,gap:.5,head:stopping(sx(cE,-420),sx(cE,64),sx(cE,1200),16,1.0,-70,50)},
+    {kind:'chuo',path:cE,y:jy(cE),cars:10,len:20,gap:.5,head:stopping(sx(cE,-420),sx(cE,64),sx(cE,1200),16,1.0,-55,35)},
     // Chuo rapid westbound: from the brick viaduct, stops at platform 1 (t=55..90)
     {kind:'chuo',path:cW,y:jy(cW),cars:10,len:20,gap:.5,head:stopping(sxR(cW,900),sxR(cW,-128),sxR(cW,-700),16,1.0,55,35)},
-    // Chuo-Sobu local eastbound: left the station at t=-27, over the river and the arch at t=0
-    {kind:'sobu',path:sE,y:sy(sE),cars:10,len:20,gap:.5,head:stopping(sx(sE,-420),sx(sE,62),sx(sE,1500),16,.9,-52,25)},
+    // Chuo-Sobu local eastbound: standing at platform 3 from t=-62, leaves at t=-27, over the river and the arch at t=0
+    {kind:'sobu',path:sE,y:sy(sE),cars:10,len:20,gap:.5,head:stopping(sx(sE,-420),sx(sE,62),sx(sE,1500),16,.9,-62,35)},
     // Chuo-Sobu local westbound: down from the arch, over the river, stops at platform 2 (t=100)
     {kind:'sobu',path:sW,y:sy(sW),cars:10,len:20,gap:.5,head:stopping(sxR(sW,1100),sxR(sW,-128),sxR(sW,-700),15,.9,100,30)},
   ]
+  // Never empty for long: every JR train has a follower half a period later (a train every 75 s
+  // each way, shorter than the real headway); the Marunouchi alternates every 75 s.
+  const runs:Run[]=[...base]
+  for(const r of base)if(r.kind!=='maru'){const h=r.head;runs.push({...r,head:(t:number)=>h(t-period/2)})}
   return {runs,period}
 }
 

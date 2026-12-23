@@ -155,7 +155,7 @@ async function main(){
   // trains
   const proto=new Map<string,T.Group>();for(const mm of models)proto.set(mm.name,mm.group)
   const trainGroup=new T.Group();scene.add(trainGroup)
-  let tTrain=Number(params.get('t')??0)
+  let tTrain=Number(params.get('t')??-30)   // the JR trains standing at the platforms; T = the photo's moment
   const placeTrains=()=>{
     trainGroup.clear()
     for(const c of placeCars(timetable,tTrain)){

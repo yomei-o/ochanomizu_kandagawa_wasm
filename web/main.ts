@@ -246,7 +246,8 @@ function run(M:any){
 
   let prev=performance.now(),avg=40
   // The trains' clock: t = 0 is the photos' moment (all three lines in view); T restarts it.
-  let trainTime=Number(params.get('tt')??0),carPtr=0,carCap=0
+  // start half a minute before the photo's moment: the JR trains standing at the platforms
+  let trainTime=Number(params.get('tt')??-30),carPtr=0,carCap=0
   let img:ImageData|null=null
   function frame(now:number){
     const dt=Math.min(.072,(now-prev)/1000)
