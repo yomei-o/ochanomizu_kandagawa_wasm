@@ -4,7 +4,7 @@
 // GSI DEM and the photos.
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { Path, type P2 } from './path'
+import { Path, sweep, type P2 } from './path'
 import type { Lines } from './osm'
 import type { Ground } from './ground'
 import { WATER, JR } from './frame'
@@ -108,12 +108,17 @@ export function banks(L:Lines,g:Ground):Banks{
 }
 
 // Where the terrain mesh is left out: the river and a margin behind the revetment faces.
+// The north bank along the old riverside row (x STEP_X0-STEP_X1) is stepped: the wall up to a
+// planted ledge 1.3 m under the walk, then a parapet wall 1.7 m back (the photo: dry grass and
+// weeds on the ledge, the row's backs right above).
+export const STEP_X0=90,STEP_X1=300,STEP_DROP=1.3,STEP_BACK=1.75
 export function canyonHole(L:Lines){
   return (x:number,z:number)=>{
     if(x<-120||x>700)return false
     const n=L.riverN.project(x,z),s=L.riverS.project(x,z)
     // between the banks: right of the north line and left of the south one
-    return n.lat<1.2&&s.lat>-1.2&&n.dist<120&&s.dist<120
+    const nl=x>STEP_X0-2&&x<STEP_X1+2?STEP_BACK+1.6:1.2
+    return n.lat<nl&&s.lat>-1.2&&n.dist<120&&s.dist<120
   }
 }
 
@@ -360,7 +365,40 @@ export function buildCanyon(L:Lines,B:Banks){
   const cap=concrete('#8f8b83',false)
   const sN0=L.riverN.project(-110,-45).s,sN1=L.riverN.project(680,300).s
   const sS0=L.riverS.project(-110,-30).s,sS1=L.riverS.project(680,320).s
-  g.add(revetment(L.riverN,1,B.north,sN0,sN1,.9,wallN,cap))
+  const sx=(P:Path,x:number)=>{let lo=0,hi=P.len;for(let k=0;k<40;k++){const m=(lo+hi)/2;if(P.at(m).x<x)lo=m;else hi=m}return lo}
+  const sA=sx(L.riverN,STEP_X0),sB=sx(L.riverN,STEP_X1)
+  g.add(revetment(L.riverN,1,B.north,sN0,sA,.9,wallN,cap))
+  g.add(revetment(L.riverN,1,B.north,sB,sN1,.9,wallN,cap))
+  {
+    // the stepped part: the lower wall with its coping as the ledge, a parapet wall behind, the
+    // walk's edge strip back to the terrain; dry grass, weeds and a few shrubs on the ledge
+    const top=(s:number)=>B.north(s)-STEP_DROP
+    g.add(revetment(L.riverN,1,top,sA,sB,.25,wallN,concrete('#6f6a60',false)))
+    const sec:P2[]=[[STEP_BACK,-STEP_DROP-.05],[STEP_BACK,.55],[STEP_BACK+.3,.55],[STEP_BACK+.3,0],[STEP_BACK+1.8,0]]
+    const pw=sweep(L.riverN,sec,s=>B.north(s),{s0:sA,s1:sB,step:1.5,tile:2})
+    g.add(new T.Mesh(pw,cap))
+    const r=random(91),dry=[0xc4a868,0xa88a52,0xd8c088,0x947e4e],grn=[0x6c7a3c,0x58682e]
+    const blades:number[][]=[[],[],[],[],[],[]]
+    for(let s=sA+1;s<sB-1;s+=.45+r()*.9){
+      if(vnoise(s*.08,3)<.25)continue
+      const a=L.riverN.at(s),d=L.riverN.dir(s,2),lat=.55+r()*(STEP_BACK-.8),y=top(s)+.05
+      const cx=a.x+d.dz*lat,cz=a.z-d.dx*lat,big=r()<.6
+      const nb=big?18+Math.floor(r()*14):7+Math.floor(r()*7),hh=big?1.2+r()*.9:.3+r()*.4
+      for(let k=0;k<nb;k++){
+        const ang=r()*6.283,lean=(r()*.6+.1)*(big?1:.6),w=.03+r()*.03,hk=hh*(.6+r()*.5)
+        const ox=cx+(r()-.5)*.3,oz=cz+(r()-.5)*.3,tx=ox+Math.cos(ang)*hk*lean,tz=oz+Math.sin(ang)*hk*lean
+        const px=-Math.sin(ang)*w,pz=Math.cos(ang)*w
+        const L2=blades[r()<(big?.8:.4)?Math.floor(r()*4):4+Math.floor(r()*2)]
+        const tri=[ox-px,y,oz-pz, ox+px,y,oz+pz, tx,y+hk*(1-lean*lean*.5),tz]
+        L2.push(...tri,tri[0],tri[1],tri[2],tri[6],tri[7],tri[8],tri[3],tri[4],tri[5])
+      }
+    }
+    blades.forEach((pos,i)=>{if(!pos.length)return
+      const bg=new T.BufferGeometry();bg.setAttribute('position',new T.Float32BufferAttribute(pos,3));bg.computeVertexNormals()
+      bg.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(pos.length/3*2),2))
+      const m=new T.MeshStandardMaterial({color:i<4?dry[i]:grn[i-4],roughness:.9});m.userData.weather=0
+      g.add(new T.Mesh(bg,m))})
+  }
   {// the south one with the Marunouchi's mouth in it: below the track and above the lintel only
     const M=maruMouth(L)
     g.add(revetment(L.riverS,-1,B.south,sS0,M.h0,1.6,wallS,cap))
@@ -394,7 +432,14 @@ export function buildCanyon(L:Lines,B:Banks){
   ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45,avoid:keep})
   ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6,avoid:keep})
   ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3,avoid:keep})
-  ivyCover(iv,fN,L.riverN.project(80,15).s,L.riverN.project(560,290).s,{cover:.38,seed:8,density:1.8,avoid:keep})
+  {
+    const sx=(P:Path,x:number)=>{let lo=0,hi=P.len;for(let k=0;k<40;k++){const m=(lo+hi)/2;if(P.at(m).x<x)lo=m;else hi=m}return lo}
+    const sA=sx(L.riverN,STEP_X0),sB=sx(L.riverN,STEP_X1)
+    const fNs=faceOf(L.riverN,1,s=>B.north(s)-STEP_DROP,.25)
+    ivyCover(iv,fN,L.riverN.project(80,15).s,sA,{cover:.38,seed:8,density:1.8,avoid:keep})
+    ivyCover(iv,fNs,sA,sB,{cover:.3,seed:9,density:1.6,avoid:keep})
+    ivyCover(iv,fN,sB,L.riverN.project(560,290).s,{cover:.38,seed:10,density:1.8,avoid:keep})
+  }
   console.log('ivy cards',iv.map(l=>l.length).join(' '))
   iv.forEach((list,i)=>mergeInto(g,ivyMat(tones[i],3+i),list))
   g.traverse(o=>{if(o instanceof T.Mesh){o.receiveShadow=true;o.castShadow=true}})

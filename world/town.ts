@@ -11,6 +11,40 @@ import { facadeTex, winData, MODULE, FKINDS, type FKind } from './facade'
 
 function ringArea(r:[number,number][]){let s=0;for(let i=0;i<r.length-1;i++)s+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1];return s/2}
 const hash=(x:number,z:number,k=0)=>Math.abs(Math.sin(x*12.9898+z*78.233+k*37.719)*43758.5453)%1
+// keep the part of a closed ring (first = last) where (p - o) . n >= 0 (Sutherland-Hodgman)
+function clipRing(r:[number,number][],ox:number,oz:number,nx:number,nz:number){
+  const pts=r.slice(0,-1),out:[number,number][]=[],f=(p:[number,number])=>(p[0]-ox)*nx+(p[1]-oz)*nz
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length],fa=f(a),fb=f(b)
+    if(fa>=0)out.push(a)
+    if((fa>=0)!==(fb>=0)){const t=fa/(fa-fb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}
+  }
+  if(out.length<3)return null
+  out.push(out[0]);return out
+}
+export type RiverAxis={tx:number,tz:number,nx:number,nz:number}   // along the river; away from it
+// The old riverside row: each footprint cut across the river into narrow lots (4.5-7.5 m
+// frontages, as the street really is), each lot its own height, colour and kind.
+function splitRow(b:OsmBuilding,ax:RiverAxis):OsmBuilding[]{
+  const ring=b.g as [number,number][]
+  let u0=1e9,u1=-1e9;for(const p of ring){const u=p[0]*ax.tx+p[1]*ax.tz;u0=Math.min(u0,u);u1=Math.max(u1,u)}
+  if(u1-u0<8.5)return [b]
+  const hk=(()=>{let h=7;const k=b.key??String(b.id);for(let i=0;i<k.length;i++)h=(h*31+k.charCodeAt(i))|0;return h})()
+  const cuts=[u0];let u=u0,k=0
+  while(true){const w=4.5+3*hash(hk*.013,k++,140);if(u+w>u1-4)break;u+=w;cuts.push(u)}
+  cuts.push(u1)
+  const out:OsmBuilding[]=[]
+  for(let i=0;i<cuts.length-1;i++){
+    let r:[number,number][]|null=ring
+    r=clipRing(r,ax.tx*cuts[i],ax.tz*cuts[i],ax.tx,ax.tz);if(!r)continue
+    r=clipRing(r,ax.tx*cuts[i+1],ax.tz*cuts[i+1],-ax.tx,-ax.tz);if(!r)continue
+    const q=hash(hk*.017,i,141),st=3.05
+    const h0=b.h??10
+    const hh=Math.max(6.6,Math.min(h0+3.2,h0+(q<.3?-st:q<.75?0:q<.92?st:-2*st)))
+    out.push({...b,key:(b.key??'o'+b.id)+'#'+i,g:r,h:hh})
+  }
+  return out
+}
 
 // Facade textures: one tile = 4 bays x 4 storeys (u: 4 bays, v: 4 storeys).
 type Kind='glass'|'wood'|FKind
@@ -219,6 +253,7 @@ const TONES:Record<Kind,number[]>={
   grid:[0x8a8e92,0x6e7276,0x9a9894,0x5c6064,0xa8aaa8,0x7a7468],
   band:[0xf0f0ee,0xe2e4e6,0xd6dadc,0xeae6de],
 }
+const ROW_TONES=[0x9c8572,0x8a7464,0x7a685a,0xa89886,0xb4a690,0x8e8c88,0xa2a09a,0x7c7a76,0xc0b6a4,0x6e625a,0xb8b2a6,0x94806c]
 // Hand-matched to the photo (PLATEAU keys): kind and colour of the buildings that matter most.
 const HAND:Record<string,{kind?:Kind,tone?:number,fins?:number}>={
   '13101-bldg-9607':{fins:0x4a4e54},                  // the black glass tower on the far left: pale vertical fins
@@ -234,14 +269,14 @@ const HAND:Record<string,{kind?:Kind,tone?:number,fins?:number}>={
   '13101-bldg-9016':{kind:'flats',tone:0x9a7c64},     // brown, balconies
   '13101-bldg-11664':{kind:'band',tone:0xe6e6e2},     // by the station
   '13101-bldg-11666':{kind:'office',tone:0xd6d6d2},
-  '13105-bldg-35587':{kind:'old',tone:0xdccfb4},      // old beige four-storey with a roof sign
+  '13105-bldg-35587':{kind:'old',tone:0xa08a78},      // the near old four-storey with a roof sign: mid brown-taupe
   '13105-bldg-42':{kind:'old',tone:0xe0d4bc},         // the low beige row on the left
   '13105-bldg-66002':{kind:'tile',tone:0xd8c8ac},
   '13101-bldg-9438':{kind:'old',tone:0xd4cab6},
   '13101-bldg-9380':{kind:'tile',tone:0xccbca2},
 }
 
-export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean,riverside?:(x:number,z:number)=>boolean}){
+export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean,riverside?:(x:number,z:number)=>RiverAxis|null}){
   const geos:Record<string,T.BufferGeometry[]>={}
   for(const k of ['glass','wood',...FKINDS])for(let v=0;v<3;v++)geos[k+v]=[]
   const signs:T.BufferGeometry[]=[],lobbies:T.BufferGeometry[]=[],woodRoofs:T.BufferGeometry[]=[]
@@ -253,6 +288,17 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
   for(const p of parts){
     let cx=0,cz=0;for(const q of p.g){cx+=q[0];cz+=q[1]}cx/=p.g.length;cz/=p.g.length
     for(const b of list)if(!b.part&&Math.abs(b.g[0][0]-cx)<300&&Math.abs(b.g[0][1]-cz)<300&&inside([cx,cz],b.g as [number,number][]))outlineHasParts.add(b.id)
+  }
+  // the riverside row: cut into lots (not the near beige-brown block, kept whole as in the photo)
+  if(o.riverside){
+    const out:OsmBuilding[]=[]
+    for(const b of list){
+      if(b.part||b.key==='13105-bldg-35587'){out.push(b);continue}
+      let cx=0,cz=0;for(const q of b.g){cx+=q[0];cz+=q[1]}cx/=b.g.length;cz/=b.g.length
+      const ax=o.riverside(cx,cz)
+      if(ax&&(b.h??0)<20)out.push(...splitRow(b,ax));else out.push(b)
+    }
+    list=out
   }
   const col=new T.Color()
   let count=0
@@ -281,14 +327,18 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     if(h-minH<1)continue
     // curtain walls are the towers; the mid-rises are tiled, painted or panelled with windows and balconies
     // the row on the north bank between the river and the street: old wooden houses and shops
-    const wood=!!o.riverside?.(cx,cz)&&h<16&&area<260
+    const rowAx=h<20&&area<420?o.riverside?.(cx,cz)??null:null
+    const row=!!rowAx&&!b.key?.startsWith('13105-bldg-35587')
+    // in the row: small old concrete blocks mostly, some tiled, some flats, a few wooden houses
+    const rowKind:Kind=hash(hx,hz,142)<.42?'old':hash(hx,hz,143)<.4?'tile':hash(hx,hz,144)<.6||h>10.5?'flats':'wood'
+    const wood=row&&rowKind==='wood'
     if(wood)h=Math.min(10,Math.max(6,h))
     // the towers and the big modern blocks are glass curtain walls
     // the white stone tower right of the big glass one in the photo (vertical ribs, not glass)
     const whiteTower=b.key==='13101-bldg-7903'
     const pick=(t:[Kind,number][])=>{let a=0;for(const [k,w] of t){a+=w;if(hr<a)return k}return t[t.length-1][0]}
     const hand=b.key?HAND[b.key]:undefined
-    const kind:Kind=hand?.kind??(whiteTower?'office':wood?'wood':h>55||(h>35&&area>1500)?'glass'
+    const kind:Kind=hand?.kind??(whiteTower?'office':row?rowKind:h>55||(h>35&&area>1500)?'glass'
       :h>24?pick([['office',.28],['band',.18],['grid',.14],['flats',.24],['tile',.16]])
       :area<200?pick([['old',.42],['tile',.25],['flats',.15],['hotel',.18]])
       :pick([['office',.2],['tile',.2],['flats',.2],['old',.15],['panel',.1],['hotel',.1],['grid',.05]]))
@@ -307,6 +357,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const PHOTO_TONES:Record<string,number>={'13101-bldg-8611':0x30565a,'13101-bldg-11322':0x86a0bc,'13101-bldg-9067':0xbcd0d8,'13101-bldg-9607':0x303438,'13101-bldg-9346':0x34383c}
     if(kind==='glass'&&b.key&&PHOTO_TONES[b.key]!==undefined)tone=PHOTO_TONES[b.key]
     if(hand?.tone!==undefined)tone=hand.tone
+    // the row: browns, greys and dull beiges (the photo: brown tile, grey render, faded cream)
+    if(row)tone=ROW_TONES[Math.floor(hash(hx,hz,145)*ROW_TONES.length)]
     if(whiteTower)tone=0xe6e4de
     // kept up: only a slight dulling on some
     col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
@@ -348,11 +400,19 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       roofs.push(R)
     }
     // a setback: the top floors stepped in (many mid-rises keep the slant-line limit this way)
-    const setback=kind!=='glass'&&h>17&&area>150&&!b.part&&hash(hx,hz,7)<.45
+    const rowStep=row&&kind!=='wood'&&h>9&&area>25&&hash(hx,hz,146)<.5
+    const setback=kind!=='glass'&&!row&&h>17&&area>150&&!b.part&&hash(hx,hz,7)<.45
     if(setback){
       const sb=storey*(1+Math.floor(hash(hx,hz,9)*2)),rad=Math.sqrt(area/Math.PI),k=Math.max(.55,1-1.8/rad)
       extrude(pts,base,top-sb)
       extrude(pts.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]),top-sb,top)
+    }else if(rowStep){
+      // the row: the top floor stepped back from the river (a terrace with a railing)
+      let vmin=1e9;for(const p of pts)vmin=Math.min(vmin,(p[0]-cx)*rowAx!.nx+(p[1]-cz)*rowAx!.nz)
+      const dep=1.4+hash(hx,hz,147)*1.4
+      const cl=clipRing([...pts,pts[0]],cx+rowAx!.nx*(vmin+dep),cz+rowAx!.nz*(vmin+dep),rowAx!.nx,rowAx!.nz)
+      extrude(pts,base,top-storey)
+      if(cl)extrude(cl.slice(0,-1),top-storey,top)
     }else extrude(pts,base,top)
     // the wooden houses: a pitched roof (gable or lean-to) of tile or sheet over the footprint's box
     if(kind==='wood'){
@@ -409,7 +469,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       }
     }
     // street-level glass round mid-rises and towers near the view (not the small old ones)
-    if(d<500&&!b.part&&minH===0&&kind!=='wood'&&area>(kind==='old'?40:80)&&h>6){
+    if(d<500&&!b.part&&minH===0&&kind!=='wood'&&!row&&b.key!=='13105-bldg-35587'&&area>(kind==='old'?40:80)&&h>6){
       for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<2.5)continue
         const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
         const hh=kind==='glass'?5.5:3.6,mx=(a[0]+c2[0])/2+nx*.08,mz=(a[1]+c2[1])/2+nz*.08
@@ -437,15 +497,15 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     }
     // a flat sign board on the wall high on the face toward the gorge (the photo's mid-rises
     // carry their names up top: abstract marks here)
-    if(d<420&&h>10&&h<50&&kind!=='glass'&&kind!=='wood'&&!b.part&&hash(hx,hz,90)<.35){
+    if(d<420&&h>10&&h<50&&kind!=='glass'&&kind!=='wood'&&!b.part&&(hash(hx,hz,90)<.35||b.key==='13105-bldg-35587')){
       let best=-1,bi=0
       for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<6)continue
         const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
       if(best>.3){
         const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
         const bw=Math.min(l*.5,3+hash(hx,hz,91)*4),bh=1.1,t=l*(.3+.4*hash(hx,hz,92))
-        const sg=new T.PlaneGeometry(bw,bh);sg.rotateZ(Math.PI/2);sg.rotateY(Math.atan2(nx,nz));sg.translate(a[0]+tx*t+nx*.12,top-1.6,a[1]+tz*t+nz*.12)
-        const slot=Math.floor(hash(hx,hz,93)*8),uv=sg.attributes.uv
+        const sg=new T.PlaneGeometry(bh,bw);sg.rotateZ(Math.PI/2);sg.rotateY(Math.atan2(nx,nz));sg.translate(a[0]+tx*t+nx*.12,top-1.6,a[1]+tz*t+nz*.12)
+        const slot=b.key==='13105-bldg-35587'?0:Math.floor(hash(hx,hz,93)*8),uv=sg.attributes.uv
         for(let i=0;i<uv.count;i++)uv.setXY(i,(slot+uv.getX(i))/8,uv.getY(i))
         signs.push(sg.toNonIndexed())
       }
@@ -585,6 +645,68 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
           for(let u=-l/2+1;u<l/2-1;u+=bay){if(hash(hx+u,hz+f,51)<.35)cbox(.8,.55,.3,mx+tx*u+nx*.35,yy+.36,mz+tz*u+nz*.35,ry,0xd0cec6)}
         }
       }
+    }
+    // the riverside row's faces toward the water and the bridge: small steel balconies with
+    // railings, AC units, laundry on poles, wall units on brackets, pipes, a small sign
+    if(row&&d<420&&kind!=='wood'){
+      const LAUNDRY=[0xe8e6e0,0xa8bcd0,0xd8a8a8,0x8a8c90,0x3a4660,0xd8ccb0,0xf0f0ea,0x6a7a5a]
+      for(let i=0;i<pts.length;i++){
+        const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<3)continue
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+        const toRiver=-(nx*rowAx!.nx+nz*rowAx!.nz),vx=10-a[0],vz=-8-a[1],toCam=(nx*vx+nz*vz)/Math.hypot(vx,vz)
+        if(toRiver<.5&&toCam<.4)continue
+        const mx=(a[0]+c2[0])/2,mz=(a[1]+c2[1])/2,nf=Math.floor((h-.8)/storey)
+        const hf=(f:number,k:number)=>hash(hx+i*3.1,hz+f*1.7,k)
+        for(let f=1;f<=nf-(rowStep&&toRiver>.5?1:0);f++){
+          const yy=y0+.8+f*storey-storey+.05
+          if(f===1)continue
+          const r0=hf(f,150)
+          if(toRiver>.5&&r0<.62){
+            // balcony: slab, railing (bars or a solid panel), an AC unit, laundry
+            const bl=Math.min(l-.5,2.4+hf(f,151)*3),u=(hf(f,152)-.5)*(l-bl)*.8,bx=mx+tx*u,bz=mz+tz*u
+            const dep=.75+hf(f,153)*.35
+            cbox(bl,.14,dep,bx+nx*dep/2,yy,bz+nz*dep/2,ry,0x9a968e)
+            const solid=hf(f,154)<.45,rc=solid?col.clone().lerp(new T.Color(0xd8d4cc),.4):new T.Color(0x5e605e)
+            if(solid)cbox(bl,1.0,.06,bx+nx*dep,yy+.55,bz+nz*dep,ry,rc)
+            else{cbox(bl,.05,.06,bx+nx*dep,yy+1.05,bz+nz*dep,ry,rc);for(let q=-bl/2;q<=bl/2+.01;q+=.12)cbox(.025,1.0,.025,bx+tx*q+nx*dep,yy+.55,bz+tz*q+nz*dep,ry,rc)
+              for(const sd of [-1,1])cbox(.05,1.0,dep,bx+tx*sd*bl/2+nx*dep/2,yy+.55,bz+tz*sd*bl/2+nz*dep/2,ry,rc)}
+            if(hf(f,155)<.75){const q=bl/2-.5;cbox(.78,.58,.3,bx+tx*q+nx*.3,yy+.36,bz+tz*q+nz*.3,ry,0xcfccc4)}
+            if(hf(f,156)<.6){
+              const pl=bl*.85,pz=dep*.55;cbox(pl,.035,.035,bx+nx*pz,yy+1.85,bz+nz*pz,ry,0xb8b8b0)
+              const nc=2+Math.floor(hf(f,157)*4)
+              for(let c=0;c<nc;c++){const q=-pl/2+.3+(pl-.6)*(c+.5)/nc,cw=.35+hf(f+c,158)*.35,ch=.45+hf(f+c,159)*.5
+                cbox(cw,ch,.03,bx+tx*q+nx*pz,yy+1.83-ch/2,bz+tz*q+nz*pz,ry,LAUNDRY[Math.floor(hf(f+c,160)*LAUNDRY.length)])}
+            }
+          }else if(r0<.85){
+            // an AC unit on a wall bracket under a window
+            const u=(hf(f,161)-.5)*(l-1.2)
+            cbox(.78,.56,.3,mx+tx*u+nx*.2,yy+.45,mz+tz*u+nz*.2,ry,0xcac8c0)
+            cbox(.7,.04,.4,mx+tx*u+nx*.22,yy+.15,mz+tz*u+nz*.22,ry,0x6a6a66)
+          }
+        }
+        // a pair of drain and gas pipes down the face, a small sign board on some
+        if(toRiver>.5||toCam>.6){
+          const u=(hash(hx+i,hz,162)-.5)*(l-.6)
+          cbox(.1,h-.4,.1,mx+tx*u+nx*.1,y0+(h-.4)/2,mz+tz*u+nz*.1,ry,0x8a8a84)
+          cbox(.06,h*.6,.06,mx+tx*(u+.25)+nx*.08,y0+h*.3,mz+tz*(u+.25)+nz*.08,ry,0x9a8a6a)
+          if(hash(hx+i,hz,163)<.35&&l>3.5){
+            const sg=new T.PlaneGeometry(.55,1.4+hash(hx+i,hz,164)*1.2);sg.rotateZ(Math.PI/2);sg.rotateY(Math.atan2(nx,nz))
+            sg.translate(mx+tx*(-u*.5)+nx*.08,y0+3.4+hash(hx+i,hz,165)*1.5,mz+tz*(-u*.5)+nz*.08)
+            const slot=Math.floor(hash(hx+i,hz,166)*8),uv=sg.attributes.uv
+            for(let q=0;q<uv.count;q++)uv.setXY(q,(slot+uv.getX(q))/8,uv.getY(q))
+            signs.push(sg.toNonIndexed())
+          }
+        }
+      }
+      // the terrace railing at the step, a stair hut on some roofs
+      if(rowStep){
+        let best=1e9,bi=0;for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<2)continue;const v=((a[0]+c2[0])/2-cx)*rowAx!.nx+((a[1]+c2[1])/2-cz)*rowAx!.nz;if(v<best){best=v;bi=i}}
+        const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+        const mx=(a[0]+c2[0])/2,mz=(a[1]+c2[1])/2,yy=top-storey
+        cbox(l,.05,.05,mx+nx*.1,yy+1.1,mz+nz*.1,ry,0x6a6c6a);for(let q=-l/2;q<=l/2;q+=1.2)cbox(.04,1.1,.04,mx+tx*q+nx*.1,yy+.55,mz+tz*q+nz*.1,ry,0x6a6c6a)
+        if(hash(hx,hz,167)<.5)cbox(.9,.6,.35,mx+tx*l*.25+nx*.6,yy+.3,mz+tz*l*.25+nz*.6,ry,0xc8c6be)
+      }
+      if(hash(hx,hz,168)<.45&&area>30){const sw=2.2,ox=(hash(hx,hz,169)-.5)*2,oz=(hash(hx,hz,170)-.5)*2;cbox(sw,2.5,sw*1.2,cx+ox,top+1.25,cz+oz,Math.atan2(rowAx!.tx,rowAx!.tz),col.clone().multiplyScalar(.92))}
     }
     count++
   }

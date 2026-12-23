@@ -116,7 +116,13 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   // PLATEAU footprints with their measured heights (all of them), OSM where PLATEAU has none
   const pb=(plateau.buildings as {id:string,g:[number,number][],h:number}[]).map((b,i)=>({id:-1-i,key:b.id,g:b.g,h:b.h,lv:null,mh:null,ml:null,part:false,k:'yes'}))
   // the row of old wooden houses on the north bank, between the river and the street, east to the arch
-  const riverside=(x:number,z:number)=>{if(x<40||x>330)return false;const n=L.riverN.project(x,z);return n.lat>0&&n.lat<22&&n.dist<40}
+  const riverside=(x:number,z:number)=>{
+    if(x<40||x>330)return null;const n=L.riverN.project(x,z);if(!(n.lat>0&&n.lat<22&&n.dist<40))return null
+    const d=L.riverN.dir(n.s,4),a=L.riverN.at(n.s)
+    // the normal pointing away from the water: the side the point is on
+    let nx=d.dz,nz=-d.dx;if((x-a.x)*nx+(z-a.z)*nz<0){nx=-nx;nz=-nz}
+    return {tx:d.dx,tz:d.dz,nx,nz}
+  }
   world.add(buildTown(pb,ground,skip,{radius:2600,keep,riverside}))
   world.add(buildGreen(L,ground,treeClear(osm,L,pb)))
   world.add(buildRoads(osm,L,ground,(x,z)=>ground.hole!(x,z)))
