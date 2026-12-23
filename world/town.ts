@@ -257,7 +257,7 @@ const ROW_TONES=[0x9c8572,0x8a7464,0x7a685a,0xa89886,0xb4a690,0x8e8c88,0xa2a09a,
 // Hand-matched to the photo (PLATEAU keys): kind and colour of the buildings that matter most.
 const HAND:Record<string,{kind?:Kind,tone?:number,fins?:number}>={
   '13101-bldg-9607':{fins:0x4a4e54},                  // the black glass tower on the far left: pale vertical fins
-  '13101-bldg-9349':{kind:'panel',tone:0x7a7c94},     // the hotel on the left: lavender-grey panels, slim windows
+  '13101-bldg-9349':{kind:'panel',tone:0x46526c},     // the hotel on the left: blue-grey panels (the photo: about rgb 123 128 144 in the sun), slim windows
   '13101-bldg-8475':{kind:'grid',tone:0x6a6e72},      // dark grey square grid
   '13101-bldg-8174':{kind:'grid',tone:0x5a5e62},      // tall dark grey, black crown
   '13101-bldg-9348':{kind:'grid',tone:0x707478},      // dark grey, a steel lattice on the roof
@@ -362,6 +362,9 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     if(whiteTower)tone=0xe6e4de
     // kept up: only a slight dulling on some
     col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
+    // the mid-rises in the photo are a shade darker than their paint suggests: decades of grime,
+    // the deep reveals, things on every balcony (the hand-matched ones keep their tone)
+    if(kind!=='glass'&&!row&&hand?.tone===undefined&&!whiteTower)col.multiplyScalar(.86+.08*hash(hx,hz,171))
     if(kind==='wood')col.lerp(new T.Color(0x8a857b),.12+.2*hash(hx,hz,3))   // these are old
     const rc=new T.Color(kind==='glass'?0x55585a:0x77736c).multiplyScalar(.8+.3*hash(cx,cz,4))
     const top=y0+h,base=y0+minH-(minH>0?0:.5)
@@ -618,6 +621,22 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         cbox(l+.3,.45,.4,(a[0]+c2[0])/2+nx*.18,top-.25,(a[1]+c2[1])/2+nz*.18,ry,light)
       }
     }
+    // wall-hung AC units on brackets under some windows of the old blocks and offices facing the
+    // view, and a few on the shade sides (the photo: every older mid-rise has them)
+    if(d<320&&!b.part&&!row&&(kind==='old'||kind==='tile'||kind==='office'||kind==='grid')&&h<45){
+      let n=0
+      for(let i=0;i<pts.length&&n<36;i++){
+        const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<4)continue
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+        const vx=10-a[0],vz=-8-a[1];if((nx*vx+nz*vz)/Math.hypot(vx,vz)<-.1)continue
+        const nf=Math.floor((h-.8)/storey)
+        for(let f=1;f<nf&&n<36;f++)for(let t=bay*.5;t<l-.6&&n<36;t+=bay){
+          if(hash(hx+t*1.3,hz+f*2.1+i,176)>.16)continue
+          const px=a[0]+tx*t+nx*.22,pz=a[1]+tz*t+nz*.22,yy=y0+.8+f*storey-storey*.08
+          cbox(.78,.56,.3,px,yy,pz,ry,0xcac8c0);cbox(.7,.04,.45,px+nx*.02,yy-.3,pz+nz*.02,ry,0x5a5a56);n++
+        }
+      }
+    }
     // balconies with solid parapets and clutter on the flats facing the gorge
     if((kind==='flats'||kind==='wood')&&d<360&&!b.part){
       let best=-1,bi=0
@@ -642,7 +661,13 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
           }
           cbox(l-.4,.16,1.0,mx+nx*.5,yy,mz+nz*.5,ry,0xd8d6d0)
           cbox(l-.4,1.0,.1,mx+nx*1.0,yy+.55,mz+nz*1.0,ry,col.clone().lerp(new T.Color(0xf0eee8),.5))
-          for(let u=-l/2+1;u<l/2-1;u+=bay){if(hash(hx+u,hz+f,51)<.35)cbox(.8,.55,.3,mx+tx*u+nx*.35,yy+.36,mz+tz*u+nz*.35,ry,0xd0cec6)}
+          for(let u=-l/2+1;u<l/2-1;u+=bay){
+            if(hash(hx+u,hz+f,51)<.45)cbox(.8,.55,.3,mx+tx*u+nx*.35,yy+.36,mz+tz*u+nz*.35,ry,0xd0cec6)
+            // laundry, a bicycle cover, boxes: something over the parapet on some bays
+            const q=hash(hx+u,hz+f,172)
+            if(q<.3&&d<300){const cw=.5+q*1.2,ch=.4+hash(hx+u,hz+f,173)*.5;cbox(cw,ch,.04,mx+tx*(u+.6)+nx*.75,yy+1.6-ch/2,mz+tz*(u+.6)+nz*.75,ry,[0xe8e6e0,0xa8bcd0,0xd8a8a8,0x8a8c90,0x3a4660,0xd8ccb0][Math.floor(hash(hx+u,hz+f,174)*6)])}
+            else if(q<.45)cbox(.6,.7,.5,mx+tx*(u-.5)+nx*.45,yy+.43,mz+tz*(u-.5)+nz*.45,ry,[0x6a6c70,0x8a7a62,0x4a5a6a][Math.floor(hash(hx+u,hz+f,175)*3)])
+          }
         }
       }
     }

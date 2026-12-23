@@ -386,7 +386,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
       float w=1/q;
       if(c.mirror&&a[A_WY]*w<c.clipY)continue;
       float r=1,g=1,b=1,al=1;
-      float er=1,eg=1,eb=1;
+      float er=1,eg=1,eb=1,lodK=0;
       if(tex){
         float u=a[A_U]*w,v=a[A_V]*w;
         // Screen derivatives of u,v from the plane gradients.
@@ -395,7 +395,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         float dudy=(ady[A_U]*q-a[A_U]*qdy)*w2*tw,dvdy=(ady[A_V]*q-a[A_V]*qdy)*w2*th;
         float rho=std::max(dudx*dudx+dvdx*dvdx,dudy*dudy+dvdy*dvdy);
         float lod=rho>1?.5f*fastLog2(rho):0;
-        Sample t=sampleTex(*tex,u,v,lod);
+        Sample t=sampleTex(*tex,u,v,lod);lodK=lod;
         r=t.r;g=t.g;b=t.b;al=t.a;
         if(etex==tex){er=r;eg=g;eb=b;}
         else if(etex){Sample e=sampleTex(*etex,u,v,lod);er=e.r;eg=e.g;eb=e.b;}
@@ -545,6 +545,32 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         if(hasEm){
           float em=a[A_EM]*w;
           cr+=c.emissive.x*er*em;cg+=c.emissive.y*eg*em;cb+=c.emissive.z*eb*em;
+        }
+      }
+      if(winOK&&al<.985f&&tex){
+        // The window is set ~0.25 m into the wall: where the view ray, carried back to the
+        // pane's plane, lands on wall, this pixel sees the reveal instead: the sill (lit from
+        // above) when looking down, the head (dark) looking up, a jamb (half lit) sideways.
+        Vec3 P{a[A_WX]*w,a[A_WY]*w,a[A_WZ]*w};
+        Vec3 d=normalize(P-c.cam);
+        float dn=-dot(d,fN);
+        float foot=w*c.pixM;
+        if(dn>.05f&&foot<.2f){
+          const float rd=.25f;
+          float kt=dot(d,wT)*rd/dn,ky=d.y*rd/dn;
+          // (wSu, wSv only give the sign; the slopes per metre from the cell size)
+          float dus=wSu/(wBay*c.winBays),dvt=wSv/(wStorey*c.winStoreys);
+          float u=a[A_U]*w,v=a[A_V]*w;
+          Sample sh=sampleTex(*tex,u+dus*kt,v,lodK),sv=sampleTex(*tex,u,v+dvt*ky,lodK);
+          bool hj=sh.a>.985f,vj=sv.a>.985f;
+          if(hj||vj){
+            float lr=cr/std::max(r,.02f),lg=cg/std::max(g,.02f),lb=cb/std::max(b,.02f);
+            const Sample& s2=vj?sv:sh;
+            float k=vj?(d.y<0?.85f:.38f):(.42f+.4f*std::max(0.f,dot(wT*(kt>0?-1.f:1.f),c.era->sun)));
+            float fade=std::clamp((.2f-foot)/.1f,0.f,1.f);
+            cr+=(s2.r*lr*k-cr)*fade;cg+=(s2.g*lg*k-cg)*fade;cb+=(s2.b*lb*k-cb)*fade;
+            al=1-(1-al)*(1-fade);
+          }
         }
       }
       if(winOK&&al<.985f){
