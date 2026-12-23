@@ -200,6 +200,8 @@ static bool cityHit(const CityGrid& G,const Era& e,Vec3 P,Vec3 N,Vec3 R,Vec3& ou
   // rows of windows: the floor slabs light, the glazing darker (a glass tower mirrors the sky)
   float fl=y/3.7f-std::floor(y/3.7f);
   float win=fl<.28f?1.f:(c>>24)?.75f:.6f;
+  // and the bays: a darker mullion line every 1.8 m along the wall, so a mirrored block reads as a facade
+  {float along=hside==0?P.z+R.z*ht:P.x+R.x*ht;float fb=along/1.8f-std::floor(along/1.8f);if(fb<.12f&&fl>=.28f)win*=.8f;}
   out=lit*win;dist=ht;
   return true;
 }
@@ -476,8 +478,8 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
             // small: the image stays continuous, slightly wavy over tens of metres, and steps
             // only a little at the joints
             float hz=dot(P,Tt);
-            float ju=(vhash(iu*13+7,iv*29+3)-.5f)*.01f+(uq-fu-.5f)*.006f+.012f*std::sin(hz*.23f+P.y*.11f)+.006f*std::sin(hz*.61f-P.y*.37f);
-            float jv=(vhash(iu*31+5,iv*17+11)-.5f)*.008f+(vq-fv-.5f)*.005f+.008f*std::sin(P.y*.29f+hz*.13f);
+            float ju=(vhash(iu*13+7,iv*29+3)-.5f)*.006f+(uq-fu-.5f)*.004f+.004f*std::sin(hz*.23f+P.y*.11f)+.0015f*std::sin(hz*.61f-P.y*.37f);   // (the slow waves kept small: larger, the mirrored blocks' window rows rippled like water)
+            float jv=(vhash(iu*31+5,iv*17+11)-.5f)*.0025f+(vq-fv-.5f)*.002f+.0025f*std::sin(P.y*.29f+hz*.13f);
             N=normalize(N+Tt*ju+Vec3(0,jv,0));NdV=std::max(.02f,dot(N,Vv));
           }
           // Only near-mirror surfaces: the vertex light already carries a rough sheen.
