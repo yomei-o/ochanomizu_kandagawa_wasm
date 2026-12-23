@@ -36,22 +36,58 @@ function signMaterial(){
   return m
 }
 
-// Street-level glass: lobbies and shop fronts, aluminium frames, lit inside.
+// Street level: an atlas of three rows (v 0-1/3, 1/3-2/3, 2/3-1), each 4 bays of 3 m:
+// 0 shop fronts (a coloured fascia with abstract lettering, awnings, goods behind the glass),
+// 1 an office lobby (tall glass, aluminium, a lit ceiling), 2 closed (shutters, a dark door,
+// a vending machine). Lit inside, no real names.
 function lobbyMaterial(){
-  const c=document.createElement('canvas');c.width=256;c.height=128
+  const W=512,RH=128,c=document.createElement('canvas');c.width=W;c.height=RH*3
   const g=c.getContext('2d')!,r=random(303)
-  g.fillStyle='#c4c8cc';g.fillRect(0,0,256,128)
-  for(let b=0;b<4;b++){
-    const x=b*64
-    const gr=g.createLinearGradient(0,10,0,120);gr.addColorStop(0,'#5a5e60');gr.addColorStop(.5,'#8a8274');gr.addColorStop(1,'#4a4844')
-    g.fillStyle=gr;g.fillRect(x+3,10,58,112)
-    g.fillStyle='rgba(255,240,210,.55)';g.fillRect(x+3,10,58,6)
-    if(r()<.6){g.fillStyle=`rgba(${180+r()*60|0},${170+r()*50|0},${150+r()*40|0},.5)`;g.fillRect(x+8+r()*20,70+r()*20,20+r()*20,30)}
-    g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x+3,10,58*.4,112)
+  const fas=['#b8312a','#1f4f8a','#2f6a3c','#e8c330','#3a3a3a','#d8641f','#f2f0ea','#6a3a6a']
+  // rows from the top of the canvas: v=1 is the top, so row k sits at y=(2-k)*RH
+  const row=(k:number)=>(2-k)*RH
+  { // 0: shops
+    const y0=row(0)
+    g.fillStyle='#c8c6c0';g.fillRect(0,y0,W,RH)
+    for(let b=0;b<4;b++){
+      const x=b*128,f=fas[Math.floor(r()*fas.length)]
+      g.fillStyle=f;g.fillRect(x+2,y0+2,124,22)                         // the fascia
+      g.fillStyle=f==='#f2f0ea'||f==='#e8c330'?'#2a2a2a':'#f4f2ea'
+      for(let k=0;k<5+r()*4;k++){g.fillRect(x+10+k*12+r()*3,y0+7,8,3);g.fillRect(x+12+k*12,y0+9+r()*4,3,8)}
+      const gr=g.createLinearGradient(0,y0+30,0,y0+RH);gr.addColorStop(0,'#8c867a');gr.addColorStop(1,'#5a564e')
+      g.fillStyle=gr;g.fillRect(x+6,y0+34,116,RH-38)
+      for(let k=0;k<14;k++){g.fillStyle=`hsl(${r()*360|0},${30+r()*40|0}%,${45+r()*30|0}%)`;g.fillRect(x+10+r()*100,y0+60+r()*50,6+r()*10,8+r()*14)}  // goods
+      g.fillStyle='rgba(255,245,225,.5)';g.fillRect(x+6,y0+34,116,5)
+      if(r()<.5){g.fillStyle=f;for(let k=0;k<8;k++){g.fillStyle=k%2?f:'#f2f0ea';g.fillRect(x+6+k*14.5,y0+24,14.5,10)}}   // a striped awning
+      g.fillStyle='#b0b2b4';g.fillRect(x+62,y0+34,3,RH-38);g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x+8,y0+36,40,RH-42)
+    }
   }
-  g.fillStyle='#d0d4d8';g.fillRect(0,0,256,10)   // the transom / fascia
+  { // 1: office lobby
+    const y0=row(1)
+    g.fillStyle='#c4c8cc';g.fillRect(0,y0,W,RH)
+    for(let b=0;b<8;b++){
+      const x=b*64
+      const gr=g.createLinearGradient(0,y0+10,0,y0+RH);gr.addColorStop(0,'#5a5e60');gr.addColorStop(.5,'#8a8274');gr.addColorStop(1,'#4a4844')
+      g.fillStyle=gr;g.fillRect(x+3,y0+10,58,RH-12)
+      g.fillStyle='rgba(255,240,210,.55)';g.fillRect(x+3,y0+10,58,6)
+      if(r()<.5){g.fillStyle=`rgba(${180+r()*60|0},${170+r()*50|0},${150+r()*40|0},.5)`;g.fillRect(x+8+r()*20,y0+70+r()*20,20+r()*20,30)}
+      g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x+3,y0+10,58*.4,RH-12)
+    }
+    g.fillStyle='#d0d4d8';g.fillRect(0,y0,W,10)
+  }
+  { // 2: closed: shutters, a door, a vending machine
+    const y0=row(2)
+    g.fillStyle='#b4b2ac';g.fillRect(0,y0,W,RH)
+    for(let b=0;b<4;b++){
+      const x=b*128,t=r()
+      if(t<.5){g.fillStyle='#a8aaac';g.fillRect(x+6,y0+20,116,RH-20);for(let k=y0+20;k<y0+RH;k+=4){g.fillStyle='rgba(0,0,0,.12)';g.fillRect(x+6,k,116,1.5)}}
+      else if(t<.8){g.fillStyle='#3a3c3e';g.fillRect(x+40,y0+30,44,RH-30);g.fillStyle='#8a8c8e';g.fillRect(x+44,y0+34,36,RH-38)}
+      else{g.fillStyle='#e8e8e4';g.fillRect(x+30,y0+40,34,RH-40);g.fillStyle='#3a6aa8';g.fillRect(x+33,y0+44,28,40);for(let k=0;k<6;k++){g.fillStyle=`hsl(${r()*360|0},60%,55%)`;g.fillRect(x+35+(k%3)*8,y0+48+Math.floor(k/3)*14,6,10)}}
+      g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x,y0+12,128,4)
+    }
+  }
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.anisotropy=8
-  const m=new T.MeshStandardMaterial({map:t,roughness:.25,metalness:.1,emissive:new T.Color(.22,.19,.15),emissiveMap:t})
+  const m=new T.MeshStandardMaterial({map:t,roughness:.3,metalness:.05,emissive:new T.Color(.2,.18,.15),emissiveMap:t})
   m.name='lobby';m.userData.weather=0
   return m
 }
@@ -372,12 +408,14 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       }
     }
     // street-level glass round mid-rises and towers near the view (not the small old ones)
-    if(d<500&&!b.part&&minH===0&&kind!=='old'&&kind!=='wood'&&area>80&&h>9){
+    if(d<500&&!b.part&&minH===0&&kind!=='wood'&&area>(kind==='old'?40:80)&&h>6){
       for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<2.5)continue
         const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
         const hh=kind==='glass'?5.5:3.6,mx=(a[0]+c2[0])/2+nx*.08,mz=(a[1]+c2[1])/2+nz*.08
         const pg=new T.PlaneGeometry(l,hh+.6);pg.rotateY(Math.atan2(nx,nz));pg.translate(mx,y0-.6+(hh+.6)/2,mz)
-        const uv=pg.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*l/(kind==='glass'?12:9),uv.getY(k))
+        // the row: towers and offices a lobby, the rest mostly shops, some closed
+        const lr=kind==='glass'||kind==='office'||kind==='band'||kind==='grid'?(hash(hx,hz,80)<.75?1:0):(hash(hx+i,hz,81)<.7?0:hash(hx+i,hz,82)<.5?2:1)
+        const uv=pg.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*l/12+hash(hx+i,hz,83),(lr+uv.getY(k))/3)
         lobbies.push(pg.toNonIndexed())
       }
     }
@@ -436,6 +474,18 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       if(kind!=='glass'&&d<600&&h<40&&hash(hx,hz,48)<.12){   // a rooftop billboard frame (blank panel)
         const ry=hash(hx,hz,49)*3;cbox(5.5,2.4,.15,cx,top+2.6,cz,ry,[0xe8e6e0,0xb83a2e,0x2a5a8a][Math.floor(hash(hx,hz,50)*3)])
         for(const u of [-2.2,0,2.2])cbox(.12,1.4,.12,cx+Math.cos(ry)*u,top+.7,cz-Math.sin(ry)*u,ry,0x5a5a56)
+      }
+    }
+    // a steel lattice frame on the roof (the dark grey building in the photo): posts, rings, braces
+    if(b.key==='13101-bldg-9348'){
+      const lw=Math.min(9,Math.sqrt(area)*.5),lh=9,st=0x5a5c5e
+      for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]])cbox(.18,lh,.18,cx+u*lw/2,top+lh/2,cz+v*lw/2,0,st)
+      for(let yy=top+1.5;yy<=top+lh;yy+=1.5){
+        for(const v of [-1,1]){cbox(lw,.1,.1,cx,yy,cz+v*lw/2,0,st);cbox(.1,.1,lw,cx+v*lw/2,yy,cz,0,st)}
+        const dl=Math.hypot(lw,1.5)
+        for(const v of [-1,1]){const bx=new T.BoxGeometry(.07,dl,.07);bx.rotateZ(Math.atan2(lw,1.5)*(v>0?1:-1));bx.translate(cx,yy-.75,cz+v*lw/2)
+          bx.deleteAttribute('uv');bx.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*2),2))
+          const cc=new T.Color(st);bx.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*3).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3));clutter.push(bx)}
       }
     }
     // The mansion on the left of the photo (PLATEAU 13101-bldg-9349): pale lavender-grey walls, a
