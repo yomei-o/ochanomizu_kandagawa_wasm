@@ -57,7 +57,29 @@ function petalMat(){
   m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
   return m
 }
+// a raft of petals on the water (hanaikada): an irregular soft patch, dense in its middle (the
+// petals overlapping into a pale mat), loosening and scattering to single petals at its rim
+function raftMat(){
+  const m=canvasMat(256,256,(c,w,h)=>{
+    const r=random(43)
+    c.clearRect(0,0,w,h)
+    // a few lobes give each tile an irregular outline
+    const lobes=Array.from({length:5},()=>({x:w*(.3+r()*.4),y:h*(.3+r()*.4),R:w*(.14+r()*.14)}))
+    const dens=(x:number,y:number)=>{let d=0;for(const l of lobes){const q=Math.hypot(x-l.x,y-l.y)/l.R;d=Math.max(d,Math.exp(-q*q*1.4))}return d}
+    for(let i=0;i<12000;i++){
+      const x=r()*w,y=r()*h,d=dens(x,y)
+      if(r()>d*.62+.035)continue   // (even the middle has gaps of dark water)
+      const R=1.3+r()*1.3,sh=.74+r()*.3-.1*(1-d)
+      c.fillStyle=`rgb(${Math.min(255,210*sh)|0},${Math.min(255,164*sh)|0},${Math.min(255,176*sh)|0})`
+      c.beginPath();c.ellipse(x,y,R,R*.62,r()*3.14,0,7);c.fill()
+    }
+  },{rough:.85})
+  m.alphaTest=.5;m.side=T.DoubleSide
+  m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
+  return m
+}
 function fallenPetals(g:T.Group,L:Lines,ground:Ground){
+  const rafts:T.BufferGeometry[]=[]
   const r=random(57),quads:T.BufferGeometry[]=[]
   const strip=(x:number,y:number,z:number,dx:number,dz:number,len:number,wid:number)=>{
     const q=new T.PlaneGeometry(len,wid);q.rotateX(-Math.PI/2);q.rotateY(-Math.atan2(dz,dx))
@@ -65,6 +87,7 @@ function fallenPetals(g:T.Group,L:Lines,ground:Ground){
     const na=q.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,0,1,0)
     quads.push(q)
   }
+  const raft=(x:number,z:number,dx:number,dz:number,len:number,wid:number)=>{strip(x,WATER+.02,z,dx,dz,len,wid);rafts.push(quads.pop()!)}
   // rafts on the water: along both banks, in patches, a metre or three out from the wall
   for(const [B,O] of [[L.riverN,L.riverS],[L.riverS,L.riverN]] as const){
     const s0=B.project(-40,-10).s,s1=B.project(260,140).s
@@ -73,19 +96,21 @@ function fallenPetals(g:T.Group,L:Lines,ground:Ground){
       const a=B.at(s),nx=a.dz,nz=-a.dx
       const sg=O.project(a.x+nx*3,a.z+nz*3).dist<O.project(a.x-nx*3,a.z-nz*3).dist?1:-1
       const o=.6+r()*2.6
-      const ang=(r()-.5)*1.2,ca=Math.cos(ang),sa=Math.sin(ang)
-      strip(a.x+nx*o*sg,WATER+.02,a.z+nz*o*sg,a.dx*ca-a.dz*sa,a.dz*ca+a.dx*sa,.9+r()*1.8,.5+r()*.8)
+      const ang=(r()-.5)*.5,ca=Math.cos(ang),sa=Math.sin(ang)
+      if(r()<.35)continue
+      raft(a.x+nx*o*sg,a.z+nz*o*sg,a.dx*ca-a.dz*sa,a.dz*ca+a.dx*sa,1.6+r()*2.4,.9+r()*1.1)
     }
   }
   // small rafts drifting over the water between: clumps of a few overlapping patches
   {const N=L.riverN,S0=N.project(-40,-10).s,S1=N.project(260,140).s
-   for(let i=0;i<70;i++){
+   for(let i=0;i<45;i++){
      const s=Math.min(S0,S1)+r()*Math.abs(S1-S0),a=N.at(s),o=L.riverS.project(a.x,a.z).dist
      const nx=a.dz,nz=-a.dx,sg=L.riverS.project(a.x+nx*3,a.z+nz*3).dist<o?1:-1,f=.15+r()*.7
-     const cx=a.x+nx*o*f*sg,cz=a.z+nz*o*f*sg,k=3+Math.floor(r()*4)
+     // one soft patch drawn out along the current, now and then a second beside it
+     const cx=a.x+nx*o*f*sg,cz=a.z+nz*o*f*sg,k=r()<.35?2:1
      for(let j=0;j<k;j++){
-       const ang=r()*6.28
-       strip(cx+(r()-.5)*1.4,WATER+.02,cz+(r()-.5)*1.4,Math.cos(ang),Math.sin(ang),.5+r()*.8,.35+r()*.4)
+       const ang=(r()-.5)*.7,ca=Math.cos(ang),sa=Math.sin(ang),sz=.8+r()*1.4
+       raft(cx+(r()-.5)*1.6*j,cz+(r()-.5)*1.6*j,a.dx*ca-a.dz*sa,a.dz*ca+a.dx*sa,sz*(1.6+r()*.8),sz)
      }
    }}
   // the kerbs of Sotobori-dori and the street along the north bank
@@ -100,6 +125,7 @@ function fallenPetals(g:T.Group,L:Lines,ground:Ground){
     }
   }
   bunch(g,petalMat(),quads)
+  bunch(g,raftMat(),rafts)
 }
 
 export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:number)=>boolean=()=>true){
