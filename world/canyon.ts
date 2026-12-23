@@ -49,6 +49,24 @@ export function maruPortalS(L:Lines){
 export const MARU_CLEAR_H=4.1
 export const MARU_TUBE=2.1             // the tunnel walls: this far each side of a track
 export const MOUTH_FACE=-1.3           // the face of the south revetment at rail height (lateral off L.riverS)
+// How far the south bank's top leans back from the water line (m), along L.riverS. The GSI 5 m
+// DEM has the bank rising from the water to the trackbed over 8-10 m: a battered ivy slope, not a
+// wall; the top comes back as far as the near track allows (3.4 m short of it), up to 5.5 m, and
+// stays 1.6 m round the Marunouchi's mouth (x 62-112), whose face is cut for that.
+const sbCache=new WeakMap<Lines,(s:number)=>number>()
+export function southBatter(L:Lines){
+  let f=sbCache.get(L);if(f)return f
+  const P=L.riverS,n=Math.ceil(P.len/2)+1,raw=new Float32Array(n)
+  for(let i=0;i<n;i++){
+    const a=P.at(i*2),d=L.chuoN.project(a.x,a.z).dist
+    const far=Math.min(5.5,Math.max(1.6,d-3.4))
+    const m=a.x<62?Math.min(1,(62-a.x)/14):a.x>112?Math.min(1,(a.x-112)/14):0
+    raw[i]=a.x<-60||a.x>210?1.6:1.6+(far-1.6)*m*m*(3-2*m)
+  }
+  const sm=raw.map((_,i)=>{let a=0,c=0;for(let k=-3;k<=3;k++){const j=i+k;if(j>=0&&j<n){a+=raw[j];c++}}return a/c})
+  f=(s:number)=>{const t=Math.max(0,Math.min(n-1.001,s/2)),i=Math.floor(t);return sm[i]+(sm[i+1]-sm[i])*(t-i)}
+  sbCache.set(L,f);return f
+}
 export type Mouth={h0:number,h1:number,p0:number,p1:number,cross:(P:Path,off:number)=>number}
 export function maruMouth(L:Lines):Mouth{
   const F=L.riverS
@@ -113,12 +131,14 @@ export function banks(L:Lines,g:Ground):Banks{
 // weeds on the ledge, the row's backs right above).
 export const STEP_X0=90,STEP_X1=300,STEP_DROP=1.3,STEP_BACK=1.75
 export function canyonHole(L:Lines){
+  const sb=southBatter(L)
   return (x:number,z:number)=>{
     if(x<-120||x>700)return false
     const n=L.riverN.project(x,z),s=L.riverS.project(x,z)
     // between the banks: right of the north line and left of the south one
     const nl=x>STEP_X0-2&&x<STEP_X1+2?STEP_BACK+1.6:1.2
-    return n.lat<nl&&s.lat>-1.2&&n.dist<120&&s.dist<120
+    if(!(n.lat<nl&&n.dist<120&&s.dist<120))return false
+    return s.lat>-Math.max(1.2,sb(s.s)-.2)
   }
 }
 
@@ -273,14 +293,15 @@ export function mergeInto(g:T.Group,m:T.Material,geos:T.BufferGeometry[],chunk=1
 
 // A revetment face along a bank. side +1: the river is to the right of the path (north
 // bank), -1: to the left (south bank). Batter: how far the top leans back (m).
-function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number,batter:number,mat:T.Material,cap:T.Material,yr?:[number,number]){
+function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number,bat:number|((s:number)=>number),mat:T.Material,cap:T.Material,yr?:[number,number]){
+  const batOf=typeof bat==='number'?()=>bat:bat
   const pos:number[]=[],uv:number[]=[],idx:number[]=[]
   const rows=7
   const n=Math.ceil((s1-s0)/1.5)
   for(let i=0;i<=n;i++){
     const s=s0+(s1-s0)*i/n,a=p.at(s),d=p.dir(s,2)
     const lx=d.dz*side,lz=-d.dx*side          // away from the river (into the bank)
-    const H=top(s)
+    const H=top(s),batter=batOf(s)
     for(let k=0;k<=rows;k++){
       // (yr: only the part of the face between these heights; the batter as for the whole face)
       const ya=yr?Math.max(WATER-1.5,yr[0]):WATER-1.5,yb=yr?Math.min(H,yr[1]):H
@@ -306,7 +327,7 @@ function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number
   // a coping strip on top, running back 2.5 m (covers the gap to the terrain)
   const cp:number[]=[],cu:number[]=[],ci:number[]=[]
   for(let i=0;i<=n;i++){
-    const s=s0+(s1-s0)*i/n,a=p.at(s),d=p.dir(s,2),lx=d.dz*side,lz=-d.dx*side,H=top(s)
+    const s=s0+(s1-s0)*i/n,a=p.at(s),d=p.dir(s,2),lx=d.dz*side,lz=-d.dx*side,H=top(s),batter=batOf(s)
     for(const b of [batter-.05,batter+.45,batter+3]){cp.push(a.x+lx*b,H+(b<batter+.4?.05:.0),a.z+lz*b);cu.push(s/2,b/2)}
   }
   for(let i=0;i<n;i++)for(let k=0;k<2;k++){
@@ -320,8 +341,10 @@ function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number
   return grp
 }
 
-export function faceOf(p:Path,side:number,top:(s:number)=>number,batter:number):Face{
+export function faceOf(p:Path,side:number,top:(s:number)=>number,bat:number|((s:number)=>number)):Face{
+  const batOf=typeof bat==='number'?()=>bat:bat
   return (s:number,t:number)=>{
+    const batter=batOf(s)
     const a=p.at(s),d=p.dir(s,2),lx=d.dz*side,lz=-d.dx*side,H=top(s)
     const y0=WATER-.2,y=y0+(H-y0)*Math.min(1,t)
     const back=batter*Math.pow(Math.min(1,(y-(WATER-1.5))/(H-(WATER-1.5))),1.3)
@@ -399,17 +422,18 @@ export function buildCanyon(L:Lines,B:Banks){
       const m=new T.MeshStandardMaterial({color:i<4?dry[i]:grn[i-4],roughness:.9});m.userData.weather=0
       g.add(new T.Mesh(bg,m))})
   }
+  const SB=southBatter(L)
   {// the south one with the Marunouchi's mouth in it: below the track and above the lintel only
     const M=maruMouth(L)
-    g.add(revetment(L.riverS,-1,B.south,sS0,M.h0,1.6,wallS,cap))
-    g.add(revetment(L.riverS,-1,B.south,M.h1,sS1,1.6,wallS,cap))
+    g.add(revetment(L.riverS,-1,B.south,sS0,M.h0,SB,wallS,cap))
+    g.add(revetment(L.riverS,-1,B.south,M.h1,sS1,SB,wallS,cap))
     g.add(revetment(L.riverS,-1,B.south,M.h0,M.h1,1.6,wallS,cap,[WATER-1.5,MARU-.75]))
     g.add(revetment(L.riverS,-1,B.south,M.h0,M.h1,1.6,wallS,cap,[MARU+MARU_CLEAR_H,999]))
   }
   // The south revetment's concrete buttresses (a rib every 5.5 m, the old wall between them),
   // the lower part of the north one in dressed stone with a few drain holes.
   {
-    const fS0=faceOf(L.riverS,-1,B.south,1.6),list:T.BufferGeometry[]=[]
+    const fS0=faceOf(L.riverS,-1,B.south,SB),list:T.BufferGeometry[]=[]
     for(let s=L.riverS.project(-30,0).s;s<L.riverS.project(215,100).s;s+=5.5){
       const a=fS0(s,0),b=fS0(s,.86)
       const mid=a.p.clone().add(b.p).multiplyScalar(.5).addScaledVector(a.n,.12)
@@ -427,7 +451,7 @@ export function buildCanyon(L:Lines,B:Banks){
   // (the photo: yellow-green and olive, a few leaves turning; the shade on the wall is blue sky)
   const tones=[0x6a7428,0x8ea436,0xbccc48,0xd0b852]
   const iv:T.BufferGeometry[][]=[[],[],[],[]]
-  const fS=faceOf(L.riverS,-1,B.south,1.6),fN=faceOf(L.riverN,1,B.north,.9)
+  const fS=faceOf(L.riverS,-1,B.south,SB),fN=faceOf(L.riverN,1,B.north,.9)
   const keep=maruKeepOut(L)
   ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45,avoid:keep})
   ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6,avoid:keep})

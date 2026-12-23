@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
-import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, MARU_CLEAR_H, MARU_TUBE, MOUTH_FACE, maruMouth, vnoise, SB_EDGE, masonryMat } from './canyon'
+import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, MARU_CLEAR_H, MARU_TUBE, MOUTH_FACE, maruMouth, vnoise, SB_EDGE, masonryMat, southBatter } from './canyon'
 import { PLAT, WATER } from './frame'
 import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt, siding, worldUV } from '../scene/kit'
 
@@ -620,7 +620,7 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   // the railing along the top of the south revetment (JR side): dark green steel posts and
   // rails on a concrete kerb, and round steel catenary poles with their feet on the wall top
   {
-    const f=L.riverS.offset(-1.9,1),s0=f.project(-30,8).s,s1=f.project(210,110).s
+    const SB=southBatter(L),f=L.riverS.offset(s=>-(SB(s)+.3),1),s0=f.project(-30,8).s,s1=f.project(210,110).s
     const green=mat(0x3d4b44,{rough:.6,metal:.35})
     const yy=(s:number)=>jrRail(f.at(s).x)-.55
     put(acc,m.concDark,sweep(f,[[.2,0],[.2,.35],[-.2,.35],[-.2,0]],yy,{s0,s1,step:3,tile:2}))
