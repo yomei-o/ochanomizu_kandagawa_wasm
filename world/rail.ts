@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
-import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise } from './canyon'
+import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise, maruPortalS } from './canyon'
 import { PLAT, WATER } from './frame'
 import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt, siding, worldUV } from '../scene/kit'
 
@@ -223,7 +223,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   // handrails and posts along both sides of the open section, a cable trough
   for(const sd of [4.5,-4.5]){
     const rail=mid.offset(sd,1)
-    const r0=rail.project(mid.at(m0-25).x,mid.at(m0-25).z).s,r1=rail.project(mid.at(m1).x,mid.at(m1).z).s
+    const pB0=B.at(maruPortalS(L)),sr=Math.max(m0-25,mid.project(pB0.x,pB0.z).s+.3),r0=rail.project(mid.at(sr).x,mid.at(sr).z).s,r1=rail.project(mid.at(m1).x,mid.at(m1).z).s
     for(const h of [1.05,.55])put(acc,m.fence,sweep(rail,[[.025,h-.025],[.025,h+.025],[-.025,h+.025],[-.025,h-.025]] as P2[],y,{s0:r0,s1:r1,step:3,closed:true}))
     for(const a of along(rail,2.0,r0,r1))put(acc,m.fence,boxAt(.05,1.1,.05,a.x,MARU+.55-.4,a.z))
     put(acc,m.concDark,sweep(rail,[[.25,-.4],[.25,0],[-.25,0],[-.25,-.4]] as P2[],()=>MARU-.35,{s0:r0,s1:r1,step:3}))
@@ -231,7 +231,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   // the retaining wall between the open line and the road above it on the north bank (old
   // concrete in stepped lifts), shrubs along its top
   {
-    const w=B.offset(7.2,1.5),s0=w.project(MARU_PORTAL_N+1,-30).s,s1=w.project(76,22).s
+    const w=B.offset(7.2,1.5),pN=B.at(maruPortalS(L)),s0=w.project(pN.x,pN.z).s,s1=w.project(76,22).s
     const wallM=concrete('#a6a198')
     for(let s=s0;s<s1;s+=3){
       const a=w.at(s),d=w.dir(s),top=Math.max(MARU+1,ground(a.x+d.dz*3,a.z-d.dx*3))
@@ -259,17 +259,20 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   // the north portal (the line goes back underground toward Hongo): a concrete headwall up
   // to the road, wing walls along the cutting, the dark tunnel mouth, a railing on top
   {
-    const sP=sx(mid,MARU_PORTAL_N),a=mid.at(sP),d=mid.dir(sP),ry=yawOf(d.dx,d.dz)
+    const pB=B.at(maruPortalS(L)),sP=mid.project(pB.x,pB.z).s,a=mid.at(sP),d=mid.dir(sP),ry=yawOf(d.dx,d.dz)
     const nx=d.dz,nz=-d.dx
-    const head=concrete('#9a958c'),top=11.6
+    const head=concrete('#9a958c'),top=11.4    // the street over the tunnel is at ~10.6 (DEM)
     const P=(u:number,l:number)=>({x:a.x+d.dx*u+nx*l,z:a.z+d.dz*u+nz*l})
-    // headwall with the opening (9.6 x 5.4)
-    put(acc,head,place(archGeo(16,top-(MARU-.6),9.6,4.6,.8,1.2,2),a.x,MARU-.6,a.z,ry+Math.PI/2))
+    // headwall with the opening (9.6 x 4.4: a cut-and-cover box under the street)
+    put(acc,head,place(archGeo(16,top-(MARU-.6),9.6,3.8,.6,1.2,2),a.x,MARU-.6,a.z,ry+Math.PI/2))
     {const q=P(-.2,0);put(acc,head,boxAt(16.6,.35,1.6,q.x,top+.1,q.z,ry+Math.PI/2))}   // coping
-    // the mouth: dark lining inside, 24 m deep
-    for(const l of [4.9,-4.9]){const q=P(-12.6,l);put(acc,m.dark,boxAt(.3,6,24,q.x,MARU+2.4,q.z,ry))}
-    {const q=P(-12.6,0);put(acc,m.dark,boxAt(10,.3,24,q.x,MARU+5.4,q.z,ry))}
-    {const q=P(-24.5,0);put(acc,m.dark,boxAt(10,6,.3,q.x,MARU+2.4,q.z,ry))}
+    // on the river side the headwall carries on to the revetment (the street's edge over the cutting)
+    {let l=-8;while(l>-20&&L.riverN.project(P(0,l).x,P(0,l).z).lat>-1)l-=.5
+     const w=-8-l;if(w>.5){const q=P(-.4,-8-w/2);put(acc,head,boxAt(w,top-(MARU-.6)+2,1.2,q.x,(top+MARU-.6-2)/2,q.z,ry+Math.PI/2))}}
+    // the mouth: dark lining inside, 24 m deep, its roof under the street
+    for(const l of [4.9,-4.9]){const q=P(-12.6,l);put(acc,m.dark,boxAt(.3,4.4,24,q.x,MARU-.6+2.2,q.z,ry))}
+    {const q=P(-12.6,0);put(acc,m.dark,boxAt(10,.3,24,q.x,MARU+3.75,q.z,ry))}
+    {const q=P(-24.5,0);put(acc,m.dark,boxAt(10,4.4,.3,q.x,MARU-.6+2.2,q.z,ry))}
     // wing walls stepping down along the cutting, on the north side up to the road
     for(let k=0;k<4;k++){const q=P(2.5+k*4,6.4);const hh=(top-(MARU-.6))*(1-k*.18);put(acc,head,boxAt(.8,hh,4,q.x,MARU-.6+hh/2,q.z,ry))}
     // railing on the headwall

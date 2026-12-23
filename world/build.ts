@@ -5,7 +5,7 @@ import * as T from 'three'
 import { loadSurfaces, record, walkways, obstacles, setSeason } from '../scene/kit'
 import { Ground, parseDem, buildGround, processPhoto } from './ground'
 import { lines, type Osm, type Lines } from './osm'
-import { banks, canyonHole, buildCanyon, jrRail, MARU, MARU_PORTAL_N } from './canyon'
+import { banks, canyonHole, buildCanyon, jrRail, MARU, MARU_PORTAL_N, maruPortalS } from './canyon'
 import { buildRail } from './rail'
 import { buildTown } from './town'
 import { buildBridge } from './bridge'
@@ -25,6 +25,7 @@ export { PHOTO_VIEW }
 
 // The levelled railway beds over the DEM.
 function override(L:Lines){
+  const sBp=maruPortalS(L)
   return (x:number,z:number,h:number)=>{
     if(x>-160&&x<300){
       const s=L.riverS.project(x,z)
@@ -33,11 +34,16 @@ function override(L:Lines){
         if(c.lat>-4&&c.dist<60)return jrRail(x)-.6
       }
     }
-    if(x>MARU_PORTAL_N-2&&x<82){
-      const n=L.riverN.project(x,z)
-      if(n.lat>0&&n.dist<40){
-        const b=L.maruB.project(x,z)
-        if(b.lat<7.1)return Math.min(h,MARU-.5)
+    // The north portal's face (across both tracks, measured along the north track): behind it the
+    // line is under the street and the ground stays over its roof; in front, the open cutting.
+    if(x>MARU_PORTAL_N-45&&x<82){
+      const b=L.maruB.project(x,z),rel=b.s-sBp
+      if(rel<-1.2){
+        const a=L.maruA.project(x,z),n=L.riverN.project(x,z)
+        if((a.lat>-7.5||n.lat>-.5)&&b.lat<6.5&&a.dist<25)return Math.max(h,MARU+4.6)
+      }else{
+        const n=L.riverN.project(x,z)
+        if(n.lat>0&&n.dist<40&&b.lat<7.1)return Math.min(h,MARU-.5)
       }
     }
     return h

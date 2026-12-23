@@ -30,8 +30,16 @@ export const sobuRail=(x:number)=>{
   return j+4.4+Math.min(3.5,(x-190)*.0075)
 }
 export const MARU=6.3                 // Marunouchi rail top on the bridge and the north bank
-export const MARU_PORTAL_N=9          // x of the north portal, at Hijiri-bashi's east edge (just out of the photo, bottom-left)
+export const MARU_PORTAL_N=31         // x of the north portal (on the south track): the line goes under the street right after the bridge (OSM tunnel=yes from x 37-48, the DEM's cover from ~32; the photo's bottom-left corner)
 export const MARU_PORTAL_S=86         // x where the line enters the south bank
+
+// Arc length along the Marunouchi north track (maruB) of the north portal's face.
+export function maruPortalS(L:Lines){
+  const A=L.maruA;let lo=0,hi=A.len
+  for(let k=0;k<40;k++){const m=(lo+hi)/2;if(A.at(m).x<MARU_PORTAL_N)lo=m;else hi=m}
+  const pa=A.at(lo),pb=L.maruB.at(L.maruB.project(pa.x,pa.z).s)
+  return L.maruB.project((pa.x+pb.x)/2,(pa.z+pb.z)/2).s
+}
 
 export type Banks={
   north:(s:number)=>number,south:(s:number)=>number,      // revetment top heights along riverN / riverS
@@ -52,7 +60,8 @@ export function banks(L:Lines,g:Ground):Banks{
     return (s:number)=>{const f=Math.max(0,Math.min(n-1.001,s/2)),i=Math.floor(f);return sm[i]+(sm[i+1]-sm[i])*(f-i)}
   }
   // North: the Marunouchi ledge from the portal to the bridge.
-  const north=table(L.riverN,1,(x,h)=>x<74&&x>MARU_PORTAL_N-6?4.6:h)
+  // West of the portal the line is under the street, whose edge is the revetment top.
+  const north=table(L.riverN,1,(x,h)=>x<74&&x>MARU_PORTAL_N-6?4.6:x>12&&x<=MARU_PORTAL_N-6?Math.max(h,MARU+4.4):h)
   // South: the JR trackbed from the station to the Sobu bridge, then the Chuo viaduct / street.
   const south=table(L.riverS,-1,(x,h)=>x<205?jrRail(x)-.6:x<285?Math.max(h,9.6):h)
   return {north,south}
