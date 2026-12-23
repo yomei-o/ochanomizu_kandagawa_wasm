@@ -62,21 +62,25 @@ const M=()=>({
 type Mats=ReturnType<typeof M>
 
 // ---- a track: ballast, sleepers, rails; `y(s)` = rail top.
-function track(acc:Acc,m:Mats,p:Path,s0:number,s1:number,y:(s:number)=>number,o:{ballast?:boolean,sleepers?:boolean,third?:number,detail?:boolean}={}){
+function track(acc:Acc,m:Mats,p:Path,s0:number,s1:number,y:(s:number)=>number,o:{ballast?:boolean,sleepers?:boolean,third?:number,detail?:boolean,gauge?:number}={}){
+  const half=(o.gauge??1.067)/2+.0,sl=o.gauge&&o.gauge>1.3?2.4:2.0   // rail centres; sleeper length
   if(o.ballast!==false)put(acc,m.ballast,sweep(p,[[2.2,-.85],[1.45,-.33],[-1.45,-.33],[-2.2,-.85]],y,{s0,s1,step:3,tile:3}))
   const near=o.detail!==false
   if(o.sleepers!==false&&near){
     for(const a of along(p,.62,s0+.3,s1)){
-      const g=boxAt(2.0,.16,.24,a.x,y(a.s)-.24,a.z,yawOf(a.dx,a.dz)+Math.PI/2)
+      const g=boxAt(sl,.16,.24,a.x,y(a.s)-.24,a.z,yawOf(a.dx,a.dz)+Math.PI/2)
       put(acc,m.sleeper,g)
     }
   }
-  for(const sd of [.5335,-.5335]){
+  for(const sd of [half,-half]){
     put(acc,m.rail,sweep(p,([[.07,-.17],[.07,-.15],[.012,-.13],[.012,-.04],[-.012,-.04],[-.012,-.13],[-.07,-.15],[-.07,-.17]] as P2[]).map(([l,h])=>[l+sd,h] as P2),y,{s0,s1,step:4,tile:4}))
     put(acc,m.head,sweep(p,([[.034,-.04],[.034,0],[-.034,0],[-.034,-.04]] as P2[]).map(([l,h])=>[l+sd,h] as P2),y,{s0,s1,step:4,tile:4,closed:false}))
   }
   if(o.third)   // Marunouchi third rail on its insulators, with the guard board
-    put(acc,m.steel,sweep(p,([[.05,-.02],[.05,.12],[-.05,.12],[-.05,-.02]] as P2[]).map(([l,h])=>[l+o.third!,h] as P2),y,{s0,s1,step:4}))
+  {put(acc,m.steel,sweep(p,([[.05,-.02],[.05,.12],[-.05,.12],[-.05,-.02]] as P2[]).map(([l,h])=>[l+o.third!,h] as P2),y,{s0,s1,step:4}))
+    // the protective cover over it (a board on brackets) and the insulator brackets every 5 m
+    put(acc,m.sleeper,sweep(p,([[.16,.2],[.16,.24],[-.14,.24],[-.14,.2]] as P2[]).map(([l,h])=>[l+o.third!,h] as P2),y,{s0,s1,step:4,closed:true}))
+    if(near)for(const a of along(p,5,s0+1,s1))put(acc,m.steel,boxAt(.08,.4,.12,a.x+a.dz*o.third!,y(a.s)+.02,a.z-a.dx*o.third!,yawOf(a.dx,a.dz)))}
 }
 
 // ---- catenary: portal masts with a beam across all tracks, and the wires over each.
@@ -207,7 +211,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   const y=()=>MARU
   // decks: ballast on the bank, the bridge has its own deck
   for(const [P,s0,s1] of [[A,a0,a1],[B,b0,b1]] as [Path,number,number][]){
-    track(acc,m,P,s0,s1,y,{third:-1.25})
+    track(acc,m,P,s0,s1,y,{third:-1.45,gauge:1.435})   // standard gauge, the third rail outside it
   }
   // bridge: from the north to the south revetment, along the mid line
   let m0=-1,m1=-1

@@ -101,7 +101,9 @@ const mats=new Map<string,T.Material>()
 function m(key:string,make:()=>T.Material){let x=mats.get(key);if(!x){x=make();mats.set(key,x)}return x}
 
 export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
-  const len=kind==='maru'?18:20,w=kind==='maru'?2.78:2.95,g=new T.Group()
+  // JR (Chuo rapid / Chuo-Sobu local): 20 m, 2.95 m wide body, roof ~3.65 m over the rail, 1,067 mm gauge.
+  // Marunouchi: 18 m, 2.78 m, a lower roof (~3.5 m), 1,435 mm gauge, third rail (no pantograph).
+  const len=kind==='maru'?18:20,w=kind==='maru'?2.78:2.95,rh=kind==='maru'?3.45:3.6,g=new T.Group()
   const body=m('side'+kind+cab,()=>{const x=new T.MeshStandardMaterial({map:sideTexture(kind,cab),roughness:kind==='maru'?.35:.3,metalness:kind==='maru'?.1:.6});x.userData.clean=true;return x})
   const front=m('front'+kind,()=>{const x=new T.MeshStandardMaterial({map:frontTexture(kind),roughness:.35,metalness:.2});x.userData.clean=true;return x})
   const roof=m('roof'+kind,()=>new T.MeshStandardMaterial({color:kind==='maru'?0x55585a:0x6a6d6d,roughness:.7,metalness:.3}))
@@ -123,8 +125,8 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
         for(const k of tri){pos.push(P[k][0],P[k][1],P[k][2]);uv.push(sd>0?P[k][3]:1-P[k][3],P[k][4])}
       }
       quad(1.05,1.9,w/2-.06,w/2)
-      quad(1.9,3.45,w/2,w/2-.1)
-      quad(3.45,3.6,w/2-.1,w/2-.25)
+      quad(1.9,rh-.15,w/2,w/2-.1)
+      quad(rh-.15,rh,w/2-.1,w/2-.25)
     }
     const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(pos,3));g2.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g2.computeVertexNormals()
     return g2
@@ -134,7 +136,7 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
   {
     const pos:number[]=[],n=8
     for(let k=0;k<n;k++){
-      const a0=-1+2*k/n,a1=-1+2*(k+1)/n,x0=a0*(w/2-.25),x1=a1*(w/2-.25),y0=3.6+.22*(1-a0*a0),y1=3.6+.22*(1-a1*a1)
+      const a0=-1+2*k/n,a1=-1+2*(k+1)/n,x0=a0*(w/2-.25),x1=a1*(w/2-.25),y0=rh+.22*(1-a0*a0),y1=rh+.22*(1-a1*a1)
       pos.push(x0,y0,-len/2,x1,y1,len/2,x1,y1,-len/2, x0,y0,-len/2,x0,y0,len/2,x1,y1,len/2)
     }
     const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(pos,3));g2.computeVertexNormals();add(roof,g2)
@@ -155,7 +157,7 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
     }
   }
   // AC units and pantograph (on some JR cars)
-  add(roof,new T.BoxGeometry(1.8,.3,3.6).translate(0,3.9,kind==='maru'?0:-4))
+  add(roof,new T.BoxGeometry(1.8,.3,3.6).translate(0,rh+.3,kind==='maru'?0:-4))
   if(kind!=='maru')add(roof,new T.BoxGeometry(1.8,.38,3.6).translate(0,3.95,4))
   if(kind!=='maru'&&!cab){
     add(pant,new T.BoxGeometry(1.6,.08,.9).translate(0,4.05,-6.5))
@@ -165,8 +167,9 @@ export function carModel(kind:'chuo'|'sobu'|'maru',cab:boolean):CarModel{
   // underframe: equipment boxes, skirts, bogies with wheels
   add(under,new T.BoxGeometry(w-.4,.55,len-6).translate(0,.72,0))
   for(const bz of [-len/2+2.6,len/2-2.6]){
-    add(under,new T.BoxGeometry(2.2,.45,2.6).translate(0,.5,bz))
-    for(const dz of [-1.05,1.05])for(const sd of [-.75,.75]){
+    add(under,new T.BoxGeometry(kind==='maru'?2.2:1.9,.45,2.6).translate(0,.5,bz))
+    for(const dz of [-1.05,1.05])for(const sd of kind==='maru'?[-.75,.75]:[-.56,.56]){   // wheel treads on the rails: 1,435 / 1,067 mm
+
       const wh=new T.CylinderGeometry(.42,.42,.13,12);wh.rotateZ(Math.PI/2);wh.translate(sd,.42,bz+dz);add(wheel,wh)
     }
   }
