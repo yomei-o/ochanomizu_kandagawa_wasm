@@ -436,6 +436,16 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
           Vec3 Vv=normalize(c.cam-P);
           float NdV=dot(N,Vv);
           if(NdV<0){N=N*-1;NdV=-NdV;}
+          if(c.glass&&std::fabs(N.y)<.5f){
+            // Every pane of a curtain wall sits a hair off true and bows a little (the mirrored
+            // blocks and clouds break up pane by pane, as on a real tower).
+            Vec3 Tt=normalize(Vec3(N.z,0,-N.x));
+            float uq=dot(P,Tt)*(1/1.5f),vq=P.y*(1/1.95f);
+            float fu=std::floor(uq),fv=std::floor(vq);int iu=(int)fu,iv=(int)fv;
+            float ju=(vhash(iu*13+7,iv*29+3)-.5f)*.045f+(uq-fu-.5f)*.018f;
+            float jv=(vhash(iu*31+5,iv*17+11)-.5f)*.03f+(vq-fv-.5f)*.012f;
+            N=normalize(N+Tt*ju+Vec3(0,jv,0));NdV=std::max(.02f,dot(N,Vv));
+          }
           // Only near-mirror surfaces: the vertex light already carries a rough sheen.
           float rw=std::clamp((.35f-c.rough)*4.f,0.f,1.f)*.8f;
           // curtain walls: the panes mirror the sky, the mullions and spandrels much less
