@@ -49,10 +49,12 @@ export function applyGI(root:T.Object3D,gi:GI,scale:number){
     if(!(m instanceof T.MeshStandardMaterial)||done.has(m))return
     done.add(m)
     const prev=m.onBeforeCompile,pk=m.customProgramCacheKey()
-    const ud=m.userData,weather=!(ud.organic||ud.canopy||ud.indoor||ud.lamp)&&!m.transparent&&m.emissive.r+m.emissive.g+m.emissive.b<=0
+    // how much age (userData.weather, 1 when unset, as the WASM renderer's weatherAmt)
+    const ud=m.userData,amt=typeof ud.weather==='number'?ud.weather:1
+    const weather=!(ud.organic||ud.canopy||ud.indoor||ud.lamp||ud.clean)&&!m.transparent&&m.emissive.r+m.emissive.g+m.emissive.b<=0&&amt>0
     m.onBeforeCompile=(s,r)=>{
       prev?.call(m,s,r)
-      Object.assign(s.uniforms,uniforms)
+      Object.assign(s.uniforms,uniforms,{weatherAmt:{value:amt}})
       s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGiWorld;')
         .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
           { vec4 gp=vec4(transformed,1.0);
@@ -63,7 +65,7 @@ export function applyGI(root:T.Object3D,gi:GI,scale:number){
       s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
         varying vec3 vGiWorld;
         uniform highp sampler3D giTex0,giTex1,giTex2,giTex3,giTex4,giTex5;
-        uniform vec3 giOrigin,giPitch,giCount;uniform vec4 giAxes;uniform float giScale;
+        uniform vec3 giOrigin,giPitch,giCount;uniform vec4 giAxes;uniform float giScale;uniform float weatherAmt;
         ${weather?`
         float wvh(ivec2 p){uint h=uint(p.x)*1597334677u^uint(p.y)*3812015801u;h^=h>>16;h*=2246822519u;h^=h>>13;return float(h&65535u)/65535.;}
         float wvn(vec2 x){vec2 i=floor(x),f=x-i;f=f*f*(3.-2.*f);ivec2 k=ivec2(i);
@@ -74,8 +76,10 @@ export function applyGI(root:T.Object3D,gi:GI,scale:number){
           float vert=1.-abs(n.y),a=abs(n.x)>abs(n.z)?vGiWorld.z:vGiWorld.x;
           vec2 p=vert>.5?vec2(a,vGiWorld.y):vGiWorld.xz;
           float g=wvn(p*.7)*.6+wvn(p*2.3+vec2(17,3))*.4;
-          float k=.94-.4*smoothstep(.45,.85,g);
-          if(vert>.5){float st=wvn(vec2(a*3.5,vGiWorld.y*.35+5.));k*=1.-.34*smoothstep(.5,.9,st)*vert;}
+          // (gentle, as the WASM renderer: strong blotches read as CG noise)
+          float k=.95-.2*smoothstep(.45,.85,g);
+          if(vert>.5){float st=wvn(vec2(a*3.5,vGiWorld.y*.35+5.));k*=1.-.22*smoothstep(.5,.9,st)*vert;}
+          k=1.-(1.-k)*weatherAmt;
           float t=min(1.,(1.-k)*2.2);
           diffuseColor.rgb*=k*vec3(1.,1.-.07*t,1.-.18*t);
         }`:'#include <map_fragment>')

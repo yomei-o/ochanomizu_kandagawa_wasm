@@ -26,7 +26,7 @@ const browser=await chromium.launch({...(process.env.CHROME?{executablePath:proc
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}})
   page.on('console',m=>console.log('[page]',m.type(),m.text()))
-  page.on('pageerror',e=>console.log('[pageerror]',e.message))
+  page.on('pageerror',e=>console.log('[pageerror]',e.message,e.stack??''))
   page.on('crash',()=>console.log('[crash] page crashed'))
   page.on('close',()=>console.log('[close] page closed'))
   const gl=await page.evaluate(()=>({webgl:!!document.createElement('canvas').getContext('webgl'),
@@ -48,6 +48,11 @@ try{
   await page.waitForTimeout(800)
   console.log(await page.locator('#info').textContent())
   await page.screenshot({path:resolve(out,'moved.png')})
+  // STRESS=n: n more rounds of walking and turning (the resolution drops while moving)
+  for(let k=0;k<Number(process.env.STRESS??0);k++){
+    const key=['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'][k%6]
+    await page.keyboard.down(key);await page.waitForTimeout(700+(k%3)*400);await page.keyboard.up(key);await page.waitForTimeout(150+(k%4)*120)
+  }
   const mem=await page.evaluate(()=>performance.memory?.usedJSHeapSize)
   console.log('JS heap MB',mem&&Math.round(mem/1048576))
 }finally{
