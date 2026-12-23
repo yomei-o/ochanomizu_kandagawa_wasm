@@ -172,7 +172,7 @@ function wallMat(tone:string,seed:number,blocks:boolean){
 
 // the dressed-stone face, shared (one texture) with the battered bank above the north wall
 let masonry:T.MeshStandardMaterial|null=null
-export function masonryMat(){return masonry??=wallMat('#6c6a64',12,true)}
+export function masonryMat(){return masonry??=wallMat('#57544e',12,true)}
 
 // Ivy (and kudzu-like vines): clusters of heart-shaped, three-lobed leaves, some edge-on
 // and darker, on a transparent card. Several tints for the depth of the mat.

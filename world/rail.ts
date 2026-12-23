@@ -36,9 +36,9 @@ const ARCH_X=312,ARCH_HALF=36
 
 // ---- materials
 const M=()=>({
-  ballast:mat(0xd2bea6,{map:'ballast_light',rough:.95}),   // rust-brown gravel (the map is mid grey: a near-white tint keeps the albedo ~.15)
+  ballast:mat(0xa88e7a,{map:'ballast_light',rough:.95}),   // rust-brown gravel (the map is mid grey: a near-white tint keeps the albedo ~.15)
   ballastDark:mat(0x4a423b,{map:'ballast',rough:.95}),
-  sleeper:concrete('#6d6760',false),
+  sleeper:concrete('#7a756e',false),
   rail:mat(0x5d3a28,{rough:.8,metal:.3}),
   head:mat(0xb8b6b0,{rough:.25,metal:.9}),
   steel:paintedSteel('#7c8480'),
@@ -86,8 +86,9 @@ function track(acc:Acc,m:Mats,p:Path,s0:number,s1:number,y:(s:number)=>number,o:
   if(o.ballast!==false)put(acc,m.ballast,sweep(p,[[2.2,-.85],[1.45,-.33],[-1.45,-.33],[-2.2,-.85]],y,{s0,s1,step:3,tile:3}))
   const near=o.detail!==false
   if(o.sleepers!==false&&near){
-    for(const a of along(p,.62,s0+.3,s1)){
-      const g=boxAt(sl,.16,.24,a.x,y(a.s)-.24,a.z,yawOf(a.dx,a.dz)+Math.PI/2)
+    // (s0 > s1 on some lines: walk the span either way; the sleeper's length lies across the track)
+    for(const a of along(p,.62,Math.min(s0,s1)+.3,Math.max(s0,s1))){
+      const g=boxAt(sl,.16,.24,a.x,y(a.s)-.24,a.z,yawOf(a.dx,a.dz))
       put(acc,m.sleeper,g)
     }
   }

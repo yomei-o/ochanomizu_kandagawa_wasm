@@ -57,6 +57,14 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   const n0=trees.length
   for(let i=trees.length-1;i>=0;i--)if(!clear(trees[i].x,trees[i].z,1))trees.splice(i,1)
   trees.push(...roofTrees)
+  // the dressed-stone bank between the Marunouchi tracks and the river (world/rail.ts): weeds and
+  // a few shrubs rooted in its joints (the photo: a big green bush low on it, tufts along it)
+  {const N=L.riverN,sa=N.project(14,-28).s,sb=N.project(72,0).s
+   for(let s=Math.min(sa,sb);s<Math.max(sa,sb);s+=2.5+r()*4){
+     const a=N.at(s),nx=a.dz,nz=-a.dx
+     const dA=Math.min(L.maruA.project(a.x,a.z).dist,L.maruB.project(a.x,a.z).dist),W=Math.max(1.2,Math.min(13,dA-2.2))
+     const f=.15+r()*.7,big=r()<.25
+     trees.push({x:a.x+nx*W*f,z:a.z+nz*W*f,y:4.64+(MARU-.42-4.64)*f,h:big?1.6+r()*1.2:.6+r()*.7,w:big?1.6+r()*1.2:.8+r()*.8,tone:r()<.15?'autumn':r()<.6?'dark':'green'})}}
   greenStats.kept=trees.length;greenStats.dropped=n0-trees.length;greenStats.trees=trees.map(t=>[t.x,t.z])
   const out:T.BufferGeometry[][]=[[],[],[],[]]
   const outA:T.BufferGeometry[][]=[[],[],[],[]]
