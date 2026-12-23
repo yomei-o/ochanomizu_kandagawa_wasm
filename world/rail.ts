@@ -399,6 +399,9 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   // fence that keeps people out of the gorge, on along the road above the river.
   {
     const R=L.sotobori,edge=R.offset(-SB_EDGE,1)
+    // (the inside under the road: grimy dark concrete, not a black hole: the daylight from the
+    // mouth still shows its walls and soffit near the opening)
+    const inner=concrete('#2b2926',false)
     const head=concrete('#a29d94'),street=(x:number,z:number)=>L.sbY!(x,z)
     const clear=(x:number,z:number)=>{const a=A.project(x,z),b=B.project(x,z);return Math.min(Math.abs(a.lat),Math.abs(b.lat))>2.6||a.dist>30}
     const e0=edge.project(-8,-40).s,e1=edge.project(76,22).s
@@ -418,8 +421,8 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
     }
     if(c0>=0){
       const r0=R.project(edge.at(c0).x,edge.at(c0).z).s-3,r1=R.project(edge.at(c1).x,edge.at(c1).z).s+3
-      for(const sec of [[[-SB_EDGE,MARU+MARU_CLEAR_H+.2],[SB_EDGE,MARU+MARU_CLEAR_H+.2]],[[SB_EDGE,MARU+MARU_CLEAR_H+.2],[-SB_EDGE,MARU+MARU_CLEAR_H+.2]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
-      for(const sec of [[[SB_EDGE,MARU+MARU_CLEAR_H+.3],[SB_EDGE,MARU-.7]],[[SB_EDGE,MARU-.7],[SB_EDGE,MARU+MARU_CLEAR_H+.3]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
+      for(const sec of [[[-SB_EDGE,MARU+MARU_CLEAR_H+.2],[SB_EDGE,MARU+MARU_CLEAR_H+.2]],[[SB_EDGE,MARU+MARU_CLEAR_H+.2],[-SB_EDGE,MARU+MARU_CLEAR_H+.2]]])put(acc,inner,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
+      for(const sec of [[[SB_EDGE,MARU+MARU_CLEAR_H+.3],[SB_EDGE,MARU-.7]],[[SB_EDGE,MARU-.7],[SB_EDGE,MARU+MARU_CLEAR_H+.3]]])put(acc,inner,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
     }
     // the tunnel's side walls under the street (dark concrete), outside both tracks
     for(const [P,off] of [[A,-4.9],[B,4.9]] as [Path,number][]){
@@ -427,7 +430,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
       // (measured on the wall's own line: the mouth is skewed, so each wall starts at its own s)
       for(let s=0;s<P.len;s+=.5){const a0=P.at(s),a={x:a0.x+a0.dz*off,z:a0.z-a0.dx*off};if(a.x<-20||a.x>70)continue;const r=R.project(a.x,a.z);if(r.lat>-SB_EDGE-.5&&r.lat<SB_EDGE+.5&&r.dist<12){if(s0<0)s0=s;s1=s}}
       if(s0>=0){const secs=[[[off,MARU+MARU_CLEAR_H+.3],[off,MARU-.7]],[[off,MARU-.7],[off,MARU+MARU_CLEAR_H+.3]]];if(off<0)secs.reverse()
-        put(acc,m.dark,sweep(P,secs[0] as P2[],()=>0,{s0,s1:s1+1,step:1}));put(acc,head,sweep(P,secs[1] as P2[],()=>0,{s0,s1:s1+1,step:1,tile:3}))}
+        put(acc,inner,sweep(P,secs[0] as P2[],()=>0,{s0,s1:s1+1,step:1}));put(acc,head,sweep(P,secs[1] as P2[],()=>0,{s0,s1:s1+1,step:1,tile:3}))}
     }
     // parapet and guard fence (white posts, two rails, a mesh panel) along the road's south edge
     const fm=mat(0xe2e2dc,{rough:.5,metal:.3}),f=R.offset(-SB_EDGE+.25,1)
