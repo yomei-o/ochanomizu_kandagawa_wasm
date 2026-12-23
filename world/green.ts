@@ -32,6 +32,13 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   }
   // a few trees at the station's east end and on the south street
   for(const [x,z] of [[-30,62],[-18,66],[40,70],[70,78],[100,92]])trees.push({x,z,h:7+r()*4,w:3+r()*2,tone:'green'})
+  // the photo's big round tree on the left (left bank, beside the street down to the Marunouchi
+  // bridge) and the reddening one beyond it: the nearest clear spots to where the photo has them
+  for(const [tx,tz,h,w,tone] of [[85,-6,11,5,'green'],[66,-12,8,3.5,'autumn']] as [number,number,number,number,Tree['tone']][]){
+    let best:[number,number]|null=null,bd=1e9
+    for(let dx=-12;dx<=12;dx+=1.5)for(let dz=-12;dz<=12;dz+=1.5){const d=Math.hypot(dx,dz);if(d<bd&&clear(tx+dx,tz+dz,1.5)){bd=d;best=[tx+dx,tz+dz]}}
+    if(best)trees.push({x:best[0],z:best[1],h,w,tone})
+  }
   // only where a tree can stand: off the carriageways, the tracks, the river and the buildings
   // (the crown's trunk clear by a metre; world/build.ts treeClear)
   const n0=trees.length

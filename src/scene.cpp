@@ -670,7 +670,7 @@ void finishScene(Scene& s) {
     fprintf(stderr,"era %s: sky %.3f %.3f %.3f ground %.3f %.3f %.3f\n",e.name.c_str(),skyUp.x,skyUp.y,skyUp.z,ground.x,ground.y,ground.z);
     std::vector<int> list=e.clusters;
     for(auto& mc:e.modelClusters)list.insert(list.end(),mc.begin(),mc.end());
-    const bool useGI=s.gi.ok;   // the GI file loaded is baked for this season
+    const bool useGI=s.gi.ok&&!getenv("TP_NOGI");   // the GI file loaded is baked for this season
     parallelFor((int)list.size(),[&](int li){
       Cluster& cl=s.clusters[list[li]];
       const Material& mat=s.materials[cl.material];
@@ -734,7 +734,7 @@ void finishScene(Scene& s) {
   }
   if(getenv("TP_LIGHTDBG"))for(size_t c=0;c<s.clusters.size();c++){auto& cl=s.clusters[c];if(cl.era!=0||(cl.model<0)!=(getenv("TP_LIGHTDBG")[0]=='s'))continue;
     double a=0,ny=0;for(size_t i=0;i<cl.v.size();i++){a+=cl.v[i].amb[0]/2048.;ny+=cl.pend[i*6+4];}
-    fprintf(stderr,"model %d mat %s: %zu v, amb %.3f, ny %.2f\n",cl.model,s.materials[cl.material].info.substr(0,60).c_str(),cl.v.size(),a/cl.v.size(),ny/cl.v.size());}
+    fprintf(stderr,"model %d mat %d %s: %zu v, amb %.3f, ny %.2f\n",cl.model,cl.material,s.materials[cl.material].info.substr(0,60).c_str(),cl.v.size(),a/cl.v.size(),ny/cl.v.size());}
   for(auto& cl:s.clusters){cl.pend.clear();cl.pend.shrink_to_fit();}
   lap("vertices lit");
 }

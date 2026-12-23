@@ -92,6 +92,18 @@ export function processPhoto(src:CanvasImageSource&{width:number,height:number},
       r=(l+(r-l)*.8)*.9+.012;gg=(l+(gg-l)*.8)*.9+.013;b=(l+(b-l)*.8)*.9+.013
       const l2=.2126*r+.7152*gg+.0722*b
       if(l2>.1){const k=(.1+(l2-.1)*.35)/l2;r*=k;gg*=k;b*=k}
+      // central Tokyo has no bare ground: what is not planting is paved (sidewalks, forecourts,
+      // plazas): light concrete pavers, block to block a little different, a trace of the photo
+      if(half<1000&&!(gg>r*1.1&&gg>b*1.06&&gg>.02)){
+        const x=-half+(i+.5)*2*half/W,z=-half+(j+.5)*2*half/H
+        const blk=hsh(Math.floor(x/3),Math.floor(z/3)),v=.95+.1*hsh(i,j)
+        const pl=(.2+.035*blk)*v
+        r=pl*1.02*.8+r*.2;gg=pl*.8+gg*.2;b=pl*.94*.8+b*.2
+      }else if(half<1000){
+        // planting: shrubs and lawn read green, not the grey-teal of the photo's shade
+        const v=.8+.4*hsh(i,j)
+        r=(.045*.7+r*.3)*v;gg=(.085*.7+gg*.3)*v;b=(.03*.7+b*.3)*v
+      }
       d[o]=srgb(r);d[o+1]=srgb(gg);d[o+2]=srgb(b);d[o+3]=255
     }
   }

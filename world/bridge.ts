@@ -8,7 +8,7 @@ import { mergeInto } from './canyon'
 export function buildBridge(){
   const g=new T.Group()
   const c=concrete('#b3aea4'),cd=concrete('#8f8a82',false)
-  const asph=mat(0x4b4a47,{map:'asphalt_02',rough:.9}),paveM=concrete('#8a857c')
+  const asph=mat(0xe2e0da,{map:'asphalt_02',rough:.9}),paveM=concrete('#8a857c')
   const acc=new Map<T.Material,T.BufferGeometry[]>()
   const put=(m:T.Material,x0:number,y0:number,z0:number,x1:number,y1:number,z1:number)=>{
     const bx=new T.BoxGeometry(Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0),Math.max(1,Math.ceil(Math.abs(x1-x0)/3)),1,Math.max(1,Math.ceil(Math.abs(z1-z0)/3)))

@@ -396,7 +396,7 @@ function shoheiBashi(acc:Acc,m:Mats,L:Lines){
   // deck slab and road
   const c=at(0,0)
   put(acc,stone,place(new T.BoxGeometry(wid,1.1,len),c.x,deck-.6,c.z,ry))
-  put(acc,mat(0x45443f,{map:'asphalt_02',rough:.9}),place(new T.BoxGeometry(wid-5,.12,len),c.x,deck,c.z,ry))
+  put(acc,mat(0xdcdad4,{map:'asphalt_02',rough:.9}),place(new T.BoxGeometry(wid-5,.12,len),c.x,deck,c.z,ry))
   // the arch barrel: span over the water, springing just above it
   const span=24,rise=2.6,spring=WATER+.4
   for(const sd of [-1,1]){
