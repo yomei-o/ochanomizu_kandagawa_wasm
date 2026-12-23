@@ -135,7 +135,7 @@ export async function walkScene(eras:Record<string,T.Object3D>,
   const m4=new T.Matrix4(),im=new T.Matrix4(),nm=new T.Matrix3(),v=new T.Vector3()
   const ic=new T.Color()
   let done=0
-  if(process.env.GEOSTATS){
+  if((globalThis as any).process?.env?.GEOSTATS){
     // GEOSTATS=1: vertex counts by material name and by distance band from the photo view
     const by=new Map<string,number[]>()
     for(const {mesh} of meshes){const g=mesh.geometry as T.BufferGeometry,p=g.attributes.position;if(!p)continue

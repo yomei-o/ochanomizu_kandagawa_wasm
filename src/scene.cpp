@@ -374,11 +374,11 @@ static void setupEra(Era& e) {
     // The look of the photo: warm light, neutral shades, a gentle S-curve (deep blacks, soft
     // highlights), the darks not lifted blue, a light warm haze into the distance.
     e.fog={.78f,.76f,.72f};e.fogDensity=.0007f;e.exposure=1;e.skyGain=1.3f;
-    e.skyView=1.25f;e.skySat=1.7f;e.skyPolar=.55f;
+    e.skyView=1.25f;e.skySat=2.2f;e.skyPolar=.2f;
     e.groundAlbedo=.2f;e.glow={.14f,.12f,.1f};e.hazeDist=3000;e.bloom=.08f;e.sat=.95f;e.contrast=1.f;
     e.agx=true;e.autoExposure=true;e.aeBias=.15f;
     e.shadowTint={1.f,1.f,1.02f};e.lightTint={1.07f,1.f,.9f};e.scurve=.35f;e.lift=.25f;
-    e.horizonHaze=.8f;e.horizonTint={.97f,1.13f,1.25f};
+    e.horizonHaze=.8f;e.horizonTint={.85f,1.08f,1.32f};
   }else{
     // Overcast (both reference photos): a bright, even sky, the sun a faint glow through the
     // cloud in the south-west; soft light from above, no hard shadows.

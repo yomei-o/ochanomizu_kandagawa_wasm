@@ -6,11 +6,13 @@
 // layer:     'TKCL' u32 w h, f32 e0 e1 scale, then w*h RGBA8 (RGB = (light/scale)^(1/2.2), A = opacity)
 // clear.bin: 'TKCS' u32 w h, w*h*3 float, the sky under the clouds, rows 90 deg .. 0 deg
 // Columns: u = 0.5 + (azimuth - azimuth of the sun) / 2pi (src/scene.cpp Sky::uOf), sun as the
-// 'day' era (src/scene.cpp). With 'clear': a fair-weather sky with a few cumulus instead.
+// 'day' era (src/scene.cpp). With 'clear': the owner's photo, a high layered sky (a streaky
+// altostratus veil, bands of altocumulus, pale blue between) instead (WA= turns the wind).
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 #include <thread>
@@ -46,20 +48,64 @@ int main(int argc,char** argv){
   auto clear=[&](V3 d)->V3{
     float e=std::max(0.f,d.y);
     float mu=d.x*sun.x+d.y*sun.y+d.z*sun.z;
-    V3 zen=fair?V3{.16f,.32f,.78f}:V3{.5f,.62f,.92f},hor=fair?V3{.62f,.72f,.9f}:V3{.86f,.88f,.94f};
+    V3 zen=fair?V3{.34f,.42f,.82f}:V3{.5f,.62f,.92f},hor=fair?V3{.58f,.74f,.92f}:V3{.86f,.88f,.94f};
     V3 c=mix(hor,zen,std::pow(e,.55f));
     c=c+V3{.25f,.22f,.18f}*(std::pow(std::max(0.f,mu),8.f)*(fair?1.2f:.4f));
     return c*K;
   };
   // the deck: where the ray meets a layer at height H over a round earth
-  const float R=6371000,H=fair?1600:1200;
+  const float R=6371000,H=fair?4200:1200;
   auto deck=[&](V3 d,float& t)->bool{
     float s=std::max(-0.05f,d.y);
     t=std::sqrt((R+H)*(R+H)-R*R*(1-s*s))-R*s;
     return true;
   };
+  // The clear day of the owner's photo: not cumulus but a high, thin, layered sky. A streaky
+  // veil of altostratus (grey-lavender, the blue showing through it), and under it bands of
+  // altocumulus (small flattened cells drawn out along the wind, white with grey-violet bases),
+  // the pale blue showing between them low over the roofs.
+  const float WA=getenv("WA")?atof(getenv("WA")):2.f;
+  auto layered=[&](V3 d,V3& L)->float{
+    float t;deck(d,t);
+    float px=d.x*t,pz=d.z*t;
+    // the wind from the north-north-west: streaks run nearly north-south, across the view east
+    const float ca=std::cos(WA),sa=std::sin(WA);
+    float a=(px*ca+pz*sa)/1000.f,b=(-px*sa+pz*ca)/1000.f;   // km, a along the streaks
+    float mu=d.x*sun.x+d.y*sun.y+d.z*sun.z;
+    // the veil: long soft streaks, thicker overhead and to the north
+    float big=fbm(a*.035f,b*.09f,2.3f,4);
+    float warp=fbm(a*.12f+3,b*.3f,5.1f,3);
+    float streak=fbm(a*.09f+warp*1.5f,b*.75f,8.7f,6);
+    float fib=fbm(a*.35f+streak*2,b*3.2f,13.f,4);
+    float vD=clamp01((big-.42f)*2.4f+(streak-.5f)*1.6f+(fib-.5f)*.5f+.35f);
+    float Av=.06f+.82f*sstep(.25f,.85f,vD);
+    // the altocumulus: flattened cells in bands, drawn out along the wind
+    float band=fbm(a*.06f+7,b*.22f,17.f,4);
+    float cells=fbm(a*.9f+warp*2,b*2.4f+streak,21.f,5);
+    float tiny=fbm(a*2.8f,b*6.5f,29.f,3);
+    float acD=sstep(.55f,.8f,cells*.75f+tiny*.25f+(band-.5f)*1.4f);
+    float Aa=acD*.85f;
+    // light: the veil a lavender grey lit from within, brighter toward the sun; the cells
+    // white on top, grey-violet in their thick middles
+    float glow=.3f*std::pow(std::max(0.f,mu),5.f)+.1f*std::max(0.f,mu);
+    float lit=sstep(.3f,.75f,fib*.6f+streak*.6f-.1f);
+    V3 Lv=mix(V3{.8f,.75f,1.0f},V3{.99f,.96f,1.06f},lit)*((.95f+glow)*K);
+    float core=sstep(.6f,1.f,cells*.75f+tiny*.3f+(band-.5f)*1.3f);
+    V3 La=mix(V3{.98f,.97f,1.0f},V3{.76f,.76f,.9f},core*.8f)*((.97f+.18f*(tiny-.5f)+glow*1.3f)*K);
+    float A=1-(1-Av)*(1-Aa);
+    V3 Lp=Lv*(Av*(1-Aa))+La*Aa;
+    V3 Lc=A>1e-5f?Lp*(1/A):V3{0,0,0};
+    // toward the horizon the layers recede into haze
+    float haze=1-std::exp(-t/70000.f);
+    V3 hz=clear(V3{d.x,.02f,d.z});
+    Lc=mix(Lc,hz,haze*.8f);
+    A=A*(1-haze*.8f);
+    L=Lc*A;
+    return A;
+  };
   // cloud at the deck point: opacity and light
   auto cloud=[&](V3 d,V3& L)->float{
+    if(fair)return layered(d,L);
     float t;deck(d,t);
     float px=d.x*t,pz=d.z*t;
     // wind-aligned rolls: rotate 35 deg, stretch across
