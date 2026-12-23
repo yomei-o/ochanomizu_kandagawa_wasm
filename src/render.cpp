@@ -499,6 +499,10 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
                 Vec3 Lc;float A=sky.cloudAt(Rn,c.era->sun,Lc);
                 if(A>0){float el=std::asin(Rn.y);float k=1-sstepR(sky.ce1-.06f,sky.ce1,el);env=env*(1-A*k)+Lc*k;}
               }
+              // the sky as the backdrop shows it (its saturation), so the towers mirror the same
+              // blue as the sky beside them (the photo: the left tower a bright sky blue)
+              {float l=env.x*.2126f+env.y*.7152f+env.z*.0722f;env=Vec3(l,l,l)+(env-Vec3(l,l,l))*c.era->skySat;
+               env.x=std::max(0.f,env.x);env.y=std::max(0.f,env.y);env.z=std::max(0.f,env.z);}
               Vec3 hc;float hd;
               static const bool noCity=getenv("TP_NOCITY")!=nullptr;
               if(!noCity&&c.city&&c.city->ok()&&cityHit(*c.city,*c.era,P,N,Rn,hc,hd)){
@@ -517,7 +521,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               float mx=std::max(tone.x,std::max(tone.y,tone.z))+1e-4f;
               float tl=tone.x*.2126f+tone.y*.7152f+tone.z*.0722f;
               float tb=std::clamp(.2f+tl*1.5f,.2f,1.15f);   // dark coated glass reflects less
-              Vec3 tint{(.5f+.5f*tone.x/mx)*tb,(.5f+.5f*tone.y/mx)*tb,(.5f+.5f*tone.z/mx)*tb};
+              Vec3 tint{(.3f+.7f*tone.x/mx)*tb,(.3f+.7f*tone.y/mx)*tb,(.3f+.7f*tone.z/mx)*tb};   // the coating's colour shows (the photo: the left tower cyan-blue)
               float kk=(.35f+.65f*std::pow(1-NdV,4.f))*pane;
               cr=cr*(1-.85f*pane)+env.x*kk*tint.x;cg=cg*(1-.85f*pane)+env.y*kk*tint.y;cb=cb*(1-.85f*pane)+env.z*kk*tint.z;
             }else{

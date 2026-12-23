@@ -92,6 +92,10 @@ int main(int argc,char** argv){
     V3 Lv=mix(V3{.8f,.75f,1.0f},V3{.99f,.96f,1.06f},lit)*((.95f+glow)*K);
     float core=sstep(.6f,1.f,cells*.75f+tiny*.3f+(band-.5f)*1.3f);
     V3 La=mix(V3{.98f,.97f,1.0f},V3{.76f,.76f,.9f},core*.8f)*((.97f+.18f*(tiny-.5f)+glow*1.3f)*K);
+    // the layers thin out toward the sun, behind the photographer: the glass towers facing west
+    // mirror a clear blue there (the photo), while the view east stays veiled
+    {float hl=std::sqrt(sun.x*sun.x+sun.z*sun.z)*std::sqrt(d.x*d.x+d.z*d.z)+1e-6f;
+     float hd=(d.x*sun.x+d.z*sun.z)/hl,open=.75f*sstep(-.1f,.7f,hd);Av*=1-open;Aa*=1-open*.8f;}
     float A=1-(1-Av)*(1-Aa);
     V3 Lp=Lv*(Av*(1-Aa))+La*Aa;
     V3 Lc=A>1e-5f?Lp*(1/A):V3{0,0,0};
