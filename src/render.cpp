@@ -323,8 +323,9 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         Vec3 V=normalize(c.cam-Vec3(wx,c.waterY,wz));
         float NdV=std::max(.05f,V.y+nx*V.x+nz*V.z);
         float F=.02f+.98f*std::pow(1-NdV,5.f);
-        // the murk scatters little light back; a calm surface reflects strongly in the photos
-        float mir=std::clamp(.16f+F*1.3f,0.f,.62f);
+        // A calm, murky river: an even mirror over a dark body, as in the three.js page
+        // (its Reflector: mix(body, reflection*0x9aa3a0, .82)); Fresnel only adds a little.
+        float mir=std::min(.9f,.82f+F*.3f);
         cr=r*a[A_AR]*w*(1-mir);cg=g*a[A_AG]*w*(1-mir);cb=b*a[A_AB]*w*(1-mir);
         float fogF=1-std::exp(-fd2*w*w);
         float* o=&f.color[i*3];
@@ -333,7 +334,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
         f.waterF[i]=mir*(1-fogF);
         // the reflected image shifts with the slope, more where the water is near
         float k=std::min(40.f,6.f*f.h/std::max(4.f,w))*1.f;
-        f.waterOff[i*2]=(int16_t)std::lround(nx*k*12);f.waterOff[i*2+1]=(int16_t)std::lround(nz*k*12);
+        f.waterOff[i*2]=(int16_t)std::lround(nx*k*.8f);f.waterOff[i*2+1]=(int16_t)std::lround(nz*k*.8f);
         continue;
       }
       if(c.basic){cr=r*a[A_AR]*w;cg=g*a[A_AG]*w;cb=b*a[A_AB]*w;}
@@ -1140,9 +1141,9 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           if(k<=0)continue;
           int mx=std::clamp(x+f.waterOff[i*2],0,W-1),my=std::clamp(y+f.waterOff[i*2+1],lo,hi-1);
           size_t j=(size_t)my*W+mx;
-          // the reflected scene seen through the murk: a touch darker, greener
+          // the reflected scene, dimmed by the water's tint (0x9aa3a0, linear)
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
-          o[0]+=m[0]*k*.7f;o[1]+=m[1]*k*.74f;o[2]+=m[2]*k*.58f;
+          o[0]+=m[0]*k*.323f;o[1]+=m[1]*k*.366f;o[2]+=m[2]*k*.352f;
         }
       });
     }

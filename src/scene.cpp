@@ -662,6 +662,10 @@ void finishScene(Scene& s) {
             Vec3 g=s.gi.sample({v.x,v.y,v.z},nn,s.view[0],s.view[1],in);
             if(in>0)r=r+(g-r)*in;
           }
+          // Low in the gorge, a face turned down sees the river: a mirror of the sky,
+          // which the diffuse GI bake misses (bridge soffits, girders over the water).
+          if(cl.model<0&&nn.y<0&&s.waterY>-1e8f&&v.y<s.waterY+16)
+            r=r+skyUp*(.22f*-nn.y*std::min(1.f,(s.waterY+16-v.y)/4));
           return r;
         };
         Vec3 amb,dir;
