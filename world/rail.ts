@@ -33,7 +33,7 @@ const M=()=>({
   rail:mat(0x5d3a28,{rough:.8,metal:.3}),
   head:mat(0xb8b6b0,{rough:.25,metal:.9}),
   steel:paintedSteel('#7c8480'),
-  galv:mat(0x8e9493,{rough:.5,metal:.6}),
+  galv:mat(0xd4d6d2,{rough:.45,metal:.25}),   // the gantries are painted white-grey
   wire:mat(0x2a2622,{rough:.5,metal:.6}),
   copper:mat(0x5b4a38,{rough:.45,metal:.7}),
   insul:mat(0x6b4a3a,{rough:.4}),
@@ -461,10 +461,14 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
       const cx=34,c0=L.chuoN.at(sx(L.chuoN,cx)),c1=L.sobuA.at(sx(L.sobuA,cx)),cz=(c0.z+c1.z)/2
       const d=L.chuoN.dir(sx(L.chuoN,cx)),ry=yawOf(d.dx,d.dz)
       const board=canvasMat(128,128,(c,w,h)=>{c.fillStyle='#e7e5de';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=8){c.fillStyle='rgba(0,0,0,.18)';c.fillRect(0,y,w,1.5);c.fillStyle='rgba(255,255,255,.3)';c.fillRect(0,y+2,w,1)}
-        c.fillStyle='#4d5960';c.fillRect(20,30,30,34);c.fillRect(78,30,30,34);c.fillRect(20,90,30,28);paintPatina(c,w,h,{streaks:1.2,stains:.8,seed:91})},{repeat:true,rough:.85})
-      const bx=new T.BoxGeometry(4.2,6.2,9);const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4.2,p2.getY(i)/3.1)
-      put(acc,board,place(bx,cx,PLAT+3.1,cz,ry))
-      for(const sd of [-1,1]){const r2=new T.BoxGeometry(2.6,.1,9.6);r2.rotateZ(sd*.32);r2.translate(sd*1.2,0,0);put(acc,m.canopyRoof,place(r2,cx,PLAT+6.6,cz,ry))}
+        paintPatina(c,w,h,{streaks:.6,stains:.4,seed:91})},{repeat:true,rough:.85})   // plain siding (the photo shows no windows on these faces)
+      // (the photo: it stands well above the platform canopy, a tall narrow box under a steep gable)
+      const H=9.2,bx=new T.BoxGeometry(4.6,H,9);const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4.2,p2.getY(i)/3.1)
+      put(acc,board,place(bx,cx,PLAT+H/2,cz,ry))
+      // the gable ends (white boards) and the roof (two sheets, a ridge)
+      {const gp=[-2.3,0,0, 2.3,0,0, 0,1.5,0],g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(gp,3));g2.computeVertexNormals();g2.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(6),2))
+       for(const e of [-4.5,4.5]){const q=g2.clone();q.translate(0,0,e);put(acc,board,place(q,cx,PLAT+H,cz,ry))}}
+      for(const sd of [-1,1]){const r2=new T.BoxGeometry(2.85,.1,9.8);r2.rotateZ(sd*.58);r2.translate(sd*1.2,0,0);put(acc,m.canopyRoof,place(r2,cx,PLAT+H+.8,cz,ry))}
     }
   }
   catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')

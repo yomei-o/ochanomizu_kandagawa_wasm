@@ -222,7 +222,9 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const wood=!!o.riverside?.(cx,cz)&&h<16&&area<260
     if(wood)h=Math.min(10,Math.max(6,h))
     // the towers and the big modern blocks are glass curtain walls
-    const kind:Kind=wood?'wood':h>55||(h>35&&area>1500)?'glass':h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
+    // the white stone tower right of the big glass one in the photo (vertical ribs, not glass)
+    const whiteTower=b.key==='13101-bldg-7903'
+    const kind:Kind=whiteTower?'office':wood?'wood':h>55||(h>35&&area>1500)?'glass':h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
     let pts=ring.slice(0,-1)
     if(ringArea(ring)<0)pts=[...pts].reverse()
     const variant=Math.floor(hash(hx,hz,8)*3)
@@ -234,6 +236,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const PHOTO_TONES:Record<string,number>={'13101-bldg-8611':0x30565a,'13101-bldg-11322':0xc4d4e4,'13101-bldg-9067':0xbcd0d8,'13101-bldg-9607':0x303438,'13101-bldg-9346':0x34383c}
     if(kind==='glass'&&b.key&&PHOTO_TONES[b.key]!==undefined)tone=PHOTO_TONES[b.key]
     if(b.key==='13101-bldg-9349')tone=0xb4b4c2
+    if(whiteTower)tone=0xe6e4de
     // kept up: only a slight dulling on some
     col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
     if(kind==='wood')col.lerp(new T.Color(0x8a857b),.12+.2*hash(hx,hz,3))   // these are old
@@ -426,7 +429,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     // Facade relief on the ordinary blocks near the view: pilasters on the bay lines, a slab band at
     // each floor and a cornice, standing proud of the wall (the texture's grid in depth, so the
     // sun and the AO pick it out instead of a flat print)
-    if(d<320&&!b.part&&minH===0&&h<70&&(kind==='office'||kind==='tile'||kind==='old'||kind==='flats')){
+    if((d<320&&!b.part&&minH===0&&h<70&&(kind==='office'||kind==='tile'||kind==='old'||kind==='flats'))||whiteTower){
       const light=col.clone().lerp(new T.Color(0xf2f0ea),.25),dark=col.clone().multiplyScalar(.92)
       for(let i=0;i<pts.length;i++){
         const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<4)continue
@@ -444,7 +447,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
           }
         }
         // slab bands at the floor lines, the cornice on top
-        for(let yy=y0+.8+storey;yy<top-1.5;yy+=storey)cbox(l,.22,.16,(a[0]+c2[0])/2+nx*.08,yy-.11,(a[1]+c2[1])/2+nz*.08,ry,dark)
+        if(!whiteTower)for(let yy=y0+.8+storey;yy<top-1.5;yy+=storey)cbox(l,.22,.16,(a[0]+c2[0])/2+nx*.08,yy-.11,(a[1]+c2[1])/2+nz*.08,ry,dark)
         cbox(l+.3,.45,.4,(a[0]+c2[0])/2+nx*.18,top-.25,(a[1]+c2[1])/2+nz*.18,ry,light)
       }
     }
