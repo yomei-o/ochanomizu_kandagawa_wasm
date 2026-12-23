@@ -628,6 +628,93 @@ function shoheiBashi(acc:Acc,m:Mats,L:Lines){
   }
 }
 
+// ---- the station's small buildings seen across the tracks (the photo, right half):
+// (1) the white weatherboarded building on the south island platform by Hijiri-bashi: a tall box
+// whose pediment faces north across the tracks, toward the river and the bridge (the photo looks
+// almost straight at it): white horizontal boards with pilasters at the corners and the middle, a projecting belt
+// course two thirds up, a closed pediment under white rake boards, a grey sheet roof with a short
+// overhang, and a plainer grey ground storey (mostly behind the near canopy) with a beige panel.
+// (2) the signal cabin at the east end of the near island platform, between its two tracks: two
+// storeys of white rendered walls gone grimy, a flat roof slab, a band of windows above a hood,
+// air conditioners; (3) a lower cabin with a wide flat roof on the east end of the far platform.
+function stationBuildings(acc:Acc,m:Mats,L:Lines){
+  // local frame: +z along the tracks (east), +x across them (toward the river)
+  const frameAt=(cx:number,cz:number,ry:number)=>(mm:T.Material,g:T.BufferGeometry,lx:number,ly:number,lz:number,uvTile=0)=>{
+    g.translate(lx,ly,lz);place(g,cx,0,cz,ry);if(uvTile)worldUV(g,uvTile);put(acc,mm,g)}
+  const trackDir=(P:Path,x:number)=>{const d=P.dir(sx(P,x));return yawOf(d.dx,d.dz)}
+  const mid=(A:Path,B:Path,x:number)=>{const a=A.at(sx(A,x)),b=B.at(sx(B,x));return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,gap:Math.hypot(b.x-a.x,b.z-a.z)}}
+  const trim=mat(0xeeece5,{rough:.7})
+  const grime=(tone:string,seed:number)=>canvasMat(128,128,(c,w,h)=>{c.fillStyle=tone;c.fillRect(0,0,w,h);paintPatina(c,w,h,{streaks:1.1,stains:.7,rust:.35,seed})},{repeat:true,rough:.85})
+  const glass=mat(0x1c2226,{rough:.15,metal:.4})
+  {
+    const c=mid(L.sobuB,L.chuoS,45),ry=trackDir(L.chuoS,45)+Math.PI/2,B=frameAt(c.x,c.z,ry)   // (turned: here +z points across the tracks toward the river and the camera)
+    // boards about 39 cm (the photo: nine boards between the eaves and the belt)
+    const board=canvasMat(128,128,(c2,w,h)=>{c2.fillStyle='#e9e7e0';c2.fillRect(0,0,w,h)
+      for(let y=0;y<h;y+=16){c2.fillStyle='rgba(0,0,0,.22)';c2.fillRect(0,y,w,1.6);c2.fillStyle='rgba(0,0,0,.06)';c2.fillRect(0,y+1.6,w,3);c2.fillStyle='rgba(255,255,255,.3)';c2.fillRect(0,y+5,w,1)}
+      paintPatina(c2,w,h,{streaks:.5,stains:.3,seed:91})},{repeat:true,rough:.85})
+    const lower=grime('#c9c7c0',92),panel=mat(0xcbb688,{rough:.8}),roof=siding('#7d7f7c',10,{roof:true})
+    const GD=8,GW=5.6,H=9.2,BELT=5.8,RISE=1.8,y0=PLAT
+    const bU=new T.BoxGeometry(GD,H-BELT,GW);{const p=bU.attributes.position,uv=bU.attributes.uv;for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+p.getZ(i))/4.2,(p.getY(i)+H-BELT)/3.1*1.6)}
+    B(board,bU,0,y0+(H+BELT)/2,0)
+    B(lower,new T.BoxGeometry(GD-.1,BELT,GW-.1),0,y0+BELT/2,0,3)
+    // belt course and eaves cornice all round, white
+    B(trim,new T.BoxGeometry(GD+.3,.32,GW+.3),0,y0+BELT,0)
+    B(trim,new T.BoxGeometry(GD+.24,.22,GW+.24),0,y0+H-.05,0)
+    // pilasters: the corners all round, the middle of the gable ends
+    for(const sx2 of [-1,1])for(const sz of [-1,1])B(trim,new T.BoxGeometry(.32,H-BELT,.32),sx2*(GD/2-.1),y0+(H+BELT)/2,sz*(GW/2-.1))
+    for(const sz of [-1,1])B(trim,new T.BoxGeometry(.26,H-BELT,.1),0,y0+(H+BELT)/2,sz*(GW/2+.04))
+    // the pediments (boards, wound to face out) under white rake boards
+    const sl=Math.atan2(RISE,GD/2),rl=Math.hypot(RISE,GD/2)
+    for(const sz of [-1,1]){const e=sz*GW/2,a=GD/2
+      const gp=sz>0?[-a,0,e, a,0,e, 0,RISE,e]:[a,0,e, -a,0,e, 0,RISE,e]
+      const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(gp,3));g2.computeVertexNormals()
+      g2.setAttribute('uv',new T.Float32BufferAttribute([0,0,GD/4.2,0,GD/8.4,RISE/3.1*1.6],2));B(board,g2,0,y0+H,0)
+      for(const sd of [-1,1]){const r=new T.BoxGeometry(rl+.35,.3,.16);r.rotateZ(-sd*sl);B(trim,r,sd*GD/4,y0+H+RISE/2+.12,e+sz*.1)}
+      B(trim,new T.BoxGeometry(.24,RISE-.3,.06),0,y0+H+(RISE-.3)/2,e+sz*.03)}
+    // the roof: two grey sheets, 45 cm beyond the gables and the eaves
+    for(const sd of [-1,1]){const r=new T.BoxGeometry(rl+.45,.09,GW+.9);r.translate(sd*(rl+.45)/2,0,0);r.rotateZ(-sd*sl);worldUV(r,2);B(roof,r,0,y0+H+RISE+.2,0)}
+    B(trim,new T.BoxGeometry(.18,.16,GW+.95),0,y0+H+RISE+.25,0)
+    // the beige panel and a door on the west ground storey, a few dark vents on the sides
+    B(panel,new T.BoxGeometry(1.1,1.7,.05),-GD/2+1.5,y0+BELT-1.5,GW/2+.03)
+    B(glass,new T.BoxGeometry(1,2.1,.05),GD/2-1.6,y0+1.05,GW/2+.03)
+    for(const sx2 of [-1,1])B(glass,new T.BoxGeometry(.05,.5,.9),sx2*(GD/2+.03),y0+BELT-1.2,0)
+  }
+  // the signal cabin between the near platform's tracks, past its east end
+  {
+    const X=70,c=mid(L.chuoN,L.sobuA,X),ry=trackDir(L.chuoN,X),B=frameAt(c.x,c.z,ry),y0=jrRail(X)-.25
+    const W=Math.max(3.2,Math.min(5.2,c.gap-3.6)),D=8,F1=2.9,F2=2.8,wall=grime('#dbd8cf',93),dark=grime('#8f8d88',94)
+    B(wall,new T.BoxGeometry(W,F1+F2,D),0,y0+(F1+F2)/2,0,2.5)
+    // the roof slab with its overhang, a darker parapet edge
+    B(wall,new T.BoxGeometry(W+.9,.28,D+.9),0,y0+F1+F2+.14,0,2.5)
+    B(dark,new T.BoxGeometry(W+.94,.1,D+.94),0,y0+F1+F2+.02,0,2.5)
+    // the upper floor's window band on the river side and both ends, white mullions every 1.1 m
+    const wy=y0+F1+1.55
+    B(glass,new T.BoxGeometry(.06,1.3,D-1),W/2+.02,wy,0)
+    for(const sz of [-1,1])B(glass,new T.BoxGeometry(W-.8,1.3,.06),0,wy,sz*(D/2+.02))
+    for(let z=-D/2+.5;z<=D/2-.5+1e-6;z+=1.1)B(trim,new T.BoxGeometry(.1,1.32,.1),W/2+.04,wy,z)
+    for(const sz of [-1,1])for(let x=-W/2+.4;x<=W/2-.4+1e-6;x+=1.1)B(trim,new T.BoxGeometry(.1,1.32,.1),x,wy,sz*(D/2+.04))
+    // the hood over the lower floor (a thin slab out 60 cm), the lower floor's door and windows
+    B(wall,new T.BoxGeometry(W+1.2,.14,D+1.2),0,y0+F1,0,2.5)
+    B(glass,new T.BoxGeometry(.06,1.1,1.8),W/2+.02,y0+1.7,-1.6)
+    B(glass,new T.BoxGeometry(.06,1.1,1.2),W/2+.02,y0+1.7,1.4)
+    B(dark,new T.BoxGeometry(.9,2.05,.06),-W/2+1.1,y0+1.03,-D/2-.03)
+    B(glass,new T.BoxGeometry(1.2,.9,.06),W/2-1.1,y0+1.8,-D/2-.03)
+    // air conditioners on the river side and on the roof
+    for(const z of [-3.2,.1])B(m.galv,new T.BoxGeometry(.32,.6,.85),W/2+.2,y0+.5+(z>0?F1+.2:0),z,1)
+    for(const z of [-2,1.5])B(m.galv,new T.BoxGeometry(.8,.65,1),-W/4,y0+F1+F2+.6,z,1)
+  }
+  // the lower cabin on the far platform's east end: one storey under a wide flat roof
+  {
+    const X=58,c=mid(L.sobuB,L.chuoS,X),ry=trackDir(L.chuoS,X),B=frameAt(c.x,c.z,ry),y0=PLAT
+    const W=Math.max(2.6,Math.min(4,c.gap-4.4)),D=7,Hh=3.4,wall=grime('#d8d5cc',95)
+    B(wall,new T.BoxGeometry(W,Hh,D),0,y0+Hh/2,0,2.5)
+    B(wall,new T.BoxGeometry(W+1.4,.3,D+1.6),0,y0+Hh+.15,0,2.5)
+    B(glass,new T.BoxGeometry(.06,1.2,D-1.4),W/2+.02,y0+1.9,0)
+    for(let z=-D/2+.7;z<=D/2-.7+1e-6;z+=1.4)B(trim,new T.BoxGeometry(.1,1.22,.1),W/2+.04,y0+1.9,z)
+    B(glass,new T.BoxGeometry(W-.8,1.2,.06),0,y0+1.9,-D/2-.02)
+  }
+}
+
 export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   const g=new T.Group(),acc:Acc=new Map(),m=M()
   const jr=(P:Path)=>(s:number)=>jrRail(P.at(s).x)
@@ -637,32 +724,7 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   }
   for(const P of [L.sobuA,L.sobuB])track(acc,m,P,sx(P,-140),sx(P,62),jr(P))
   platforms(acc,m,L,g)
-  // the small white weatherboarded building on the platform end by Hijiri-bashi (far right of
-  // the photo): two storeys, a shallow gable roof of grey sheet
-  {
-    const P=L.platforms.find(p=>p.some(q=>q[1]<10))
-    if(P){
-      // (it stands on the far, south island platform, behind the near platform's canopy: in the
-      // photo its gable top is ~2 deg above the eye, ~67 m away, and its foot is hidden)
-      const cx=45,c0=L.sobuB.at(sx(L.sobuB,cx)),c1=L.chuoS.at(sx(L.chuoS,cx)),cz=(c0.z+c1.z)/2
-      const d=L.chuoS.dir(sx(L.chuoS,cx)),ry=yawOf(d.dx,d.dz)
-      const board=canvasMat(128,128,(c,w,h)=>{c.fillStyle='#e7e5de';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=8){c.fillStyle='rgba(0,0,0,.18)';c.fillRect(0,y,w,1.5);c.fillStyle='rgba(255,255,255,.3)';c.fillRect(0,y+2,w,1)}
-        paintPatina(c,w,h,{streaks:.6,stains:.4,seed:91})},{repeat:true,rough:.85})   // plain siding (the photo shows no windows on these faces)
-      // (the photo: it stands well above the platform canopy, a tall narrow box under a steep gable)
-      // the gable faces across the tracks (the photo looks straight at its pediment): 9 m wide
-      // along the platform, 6 m deep, the ridge across the platform
-      const H=9.2,GW=9,GD=6,RISE=2.1
-      const bx=new T.BoxGeometry(GD,H,GW);const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4.2,p2.getY(i)/3.1)
-      put(acc,board,place(bx,cx,PLAT+H/2,cz,ry))
-      // the gable ends (white boards, both windings so neither is culled) and the roof: two grey
-      // sheets with a thin overhang
-      {for(const e of [-GD/2,GD/2]){const gp=e<0?[e,0,GW/2, e,0,-GW/2, e,RISE,0]:[e,0,-GW/2, e,0,GW/2, e,RISE,0]
-         const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(gp,3));g2.computeVertexNormals()
-         g2.setAttribute('uv',new T.Float32BufferAttribute([0,0,GW/4.2,0,GW/8.4,RISE/3.1],2));put(acc,board,place(g2,cx,PLAT+H,cz,ry))}}
-      {const cabRoof=mat(0x9a9c98,{rough:.55,metal:.3}),sl=Math.atan2(RISE,GW/2),len=Math.hypot(RISE,GW/2)+.35
-       for(const sd of [-1,1]){const r2=new T.BoxGeometry(GD+.5,.08,len);r2.translate(0,.06,sd*len/2);r2.rotateX(sd*sl);r2.translate(0,RISE,0);put(acc,cabRoof,place(r2,cx,PLAT+H,cz,ry))}}
-    }
-  }
+  stationBuildings(acc,m,L)
   catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')
   catenary(acc,m,[L.chuoN,L.chuoS],sx(L.chuoN,100),sx(L.chuoN,520),x=>jrRail(x),50,L.chuoN,'beam')
   catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,100),sx(L.sobuA,600),sobuY,50,L.sobuA,'beam')
