@@ -400,6 +400,31 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         for(const u of [-2.2,0,2.2])cbox(.12,1.4,.12,cx+Math.cos(ry)*u,top+.7,cz-Math.sin(ry)*u,ry,0x5a5a56)
       }
     }
+    // Facade relief on the ordinary blocks near the view: pilasters on the bay lines, a slab band at
+    // each floor and a cornice, standing proud of the wall (the texture's grid in depth, so the
+    // sun and the AO pick it out instead of a flat print)
+    if(d<320&&!b.part&&minH===0&&h<70&&(kind==='office'||kind==='tile'||kind==='old'||kind==='flats')){
+      const light=col.clone().lerp(new T.Color(0xf2f0ea),.25),dark=col.clone().multiplyScalar(.92)
+      for(let i=0;i<pts.length;i++){
+        const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<4)continue
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+        // only the faces turned toward the gorge's side of town (the rest are seldom seen)
+        const vx=10-a[0],vz=-8-a[1];if((nx*vx+nz*vz)/Math.hypot(vx,vz)<-.25)continue
+        const al=(px:number,pz:number)=>Math.abs(nx)>Math.abs(nz)?pz*Math.sign(nx):-px*Math.sign(nz)
+        const a0=al(a[0],a[1]),a1=al(c2[0],c2[1])
+        // pilasters where the texture's bays meet (along = k * bay)
+        if(kind!=='flats'||hash(hx,hz,70)<.5){
+          const lo=Math.min(a0,a1),hi=Math.max(a0,a1)
+          for(let k=Math.ceil((lo+.4)/bay);k*bay<hi-.4;k++){
+            const t=(k*bay-a0)/(a1-a0)*l;if(t<.4||t>l-.4)continue
+            cbox(.32,h-.4,.2,a[0]+tx*t+nx*.1,y0+(h-.4)/2,a[1]+tz*t+nz*.1,ry,light)
+          }
+        }
+        // slab bands at the floor lines, the cornice on top
+        for(let yy=y0+.8+storey;yy<top-1.5;yy+=storey)cbox(l,.22,.16,(a[0]+c2[0])/2+nx*.08,yy-.11,(a[1]+c2[1])/2+nz*.08,ry,dark)
+        cbox(l+.3,.45,.4,(a[0]+c2[0])/2+nx*.18,top-.25,(a[1]+c2[1])/2+nz*.18,ry,light)
+      }
+    }
     // balconies with solid parapets and clutter on the flats facing the gorge
     if((kind==='flats'||kind==='wood')&&d<360&&!b.part){
       let best=-1,bi=0
