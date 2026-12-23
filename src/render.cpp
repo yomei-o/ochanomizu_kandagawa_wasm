@@ -1442,8 +1442,9 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
       st.triangles+=ms.triangles;st.pixels+=ms.pixels;
       const int W=f.w,H=f.h;
       int nb=std::min(H,g_pool.threads()*2);
-      static const float WSKY=getenv("WSKY")?atof(getenv("WSKY")):1.4f,WBANK=getenv("WBANK")?atof(getenv("WBANK")):.55f;
-      static const float WK0=getenv("WK")?atof(getenv("WK")):.17f,WK1=WK0*.97f,WK2=WK0*.64f;
+      static const float WSKY=getenv("WSKY")?atof(getenv("WSKY")):4.5f,WBANK=getenv("WBANK")?atof(getenv("WBANK")):.47f;
+      static const float WK0=getenv("WK")?atof(getenv("WK")):.21f,WK1=WK0*.97f,WK2=WK0*.64f;
+      static const float WBREF=getenv("WBREF")?atof(getenv("WBREF")):1.4f,WBP=getenv("WBP")?atof(getenv("WBP")):.35f;   // the sky's mirror ~.8 of the sky as in the photo (near water 150-170 under a ~190 sky); the banks keep their own, darker level, bright things (the white girder, walls) less flattened
       g_pool.run(nb,[&](int b){
         for(int y=std::max(y0,H*b/nb);y<std::min(y1,H*(b+1)/nb);y++)for(int x=0;x<W;x++){
           size_t i=(size_t)y*W+x;float k=f.waterF[i];
@@ -1464,7 +1465,7 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           const bool bank=M.depth[j]>0;
           if(!bank)g=std::pow(WSKY/std::max(lm,1e-3f),.6f);
           else{
-            g=WBANK*std::pow(WSKY/std::max(lm,1e-3f),.5f);
+            g=WBANK*std::pow(WBREF/std::max(lm,1e-3f),WBP);
             m0+=(lm-m0)*.6f;m1+=(lm-m1)*.6f;m2+=(lm-m2)*.6f;
           }
           m0*=g;m1*=g;m2*=g;
