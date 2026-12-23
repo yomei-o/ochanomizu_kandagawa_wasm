@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
-import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise, SB_EDGE, masonryMat } from './canyon'
+import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, MARU_CLEAR_H, MARU_TUBE, MOUTH_FACE, maruMouth, vnoise, SB_EDGE, masonryMat } from './canyon'
 import { PLAT, WATER } from './frame'
 import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt, siding, worldUV } from '../scene/kit'
 
@@ -213,7 +213,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
 function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   const A=L.maruA,B=L.maruB
   // the open section between the portals
-  const a0=sx(A,MARU_PORTAL_N)-12,a1=sx(A,MARU_PORTAL_S)+8,b0=sx(B,MARU_PORTAL_N)-12,b1=sx(B,MARU_PORTAL_S+4)+8
+  const a0=sx(A,MARU_PORTAL_N)-12,a1=sx(A,MARU_PORTAL_S)+24,b0=sx(B,MARU_PORTAL_N)-12,b1=sx(B,MARU_PORTAL_S+4)+22
   // the bridge span: where the track is over the water
   const mid=new Path(A.pts.map((p,i)=>{const q=B.at(B.project(p[0],p[1]).s);void i;return [(p[0]+q.x)/2,(p[1]+q.z)/2] as P2})).smooth(1.5,3)
   const onBridge=(x:number,z:number)=>{const n=L.riverN.project(x,z),s=L.riverS.project(x,z);return n.lat<.5&&s.lat>-.5}
@@ -292,18 +292,48 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
     put(acc,m.concDark,sweep(rail,[[.25,-.4],[.25,0],[-.25,0],[-.25,-.4]] as P2[],()=>MARU-.35,{s0:r0,s1:Math.min(r1,rb),step:3}))
     put(acc,m.girder,sweep(rail,[[.16,-.1],[.16,.05],[-.16,.05],[-.16,-.1]] as P2[],()=>MARU+.12,{s0:Math.min(r1,rb),s1:r1,step:2}))
   }
-  // the south portal: a concrete headwall in the revetment over the tunnel mouth
+  // The south portal (world/canyon.ts maruMouth): a concrete frame around the skewed mouth in
+  // the revetment, a slim pillar between the tracks; behind it a dark box follows each track in,
+  // its walls and roof at the mouth's size, out of sight before the tracks part.
   {
-    const a=mid.at(sx(mid,MARU_PORTAL_S-1)),d=mid.dir(sx(mid,MARU_PORTAL_S-1)),ry=yawOf(d.dx,d.dz)
-    const nx=d.dz,nz=-d.dx
-    const head=concrete('#8a867e')
-    // two side walls of the mouth and the lintel; behind, a black box
-    for(const l of [4.9,-4.9])put(acc,head,boxAt(1.2,5.4,3,a.x+nx*l,MARU-.8+2.7-1,a.z+nz*l,ry))
-    put(acc,head,boxAt(11,2.4,3,a.x,MARU+4.2,a.z,ry))
-    put(acc,m.dark,boxAt(9.2,5.2,.2,a.x+d.dx*9,MARU+1.4,a.z+d.dz*9,ry))
-    put(acc,m.dark,boxAt(.2,5.2,9,a.x+d.dx*4.5+nx*4.5,MARU+1.4,a.z+d.dz*4.5+nz*4.5,ry))
-    put(acc,m.dark,boxAt(.2,5.2,9,a.x+d.dx*4.5-nx*4.5,MARU+1.4,a.z+d.dz*4.5-nz*4.5,ry))
-    put(acc,m.dark,boxAt(9.2,.2,9,a.x+d.dx*4.5,MARU+3.8,a.z+d.dz*4.5,ry))
+    const M=maruMouth(L),F=L.riverS,head=concrete('#8a867e'),CH=MARU_CLEAR_H
+    const behind=(x:number,z:number)=>F.project(x,z).lat<MOUTH_FACE+.35
+    // a box with its width along the face from s=f0 to f1, from lat la (river side) to lb
+    const faceBox=(f0:number,f1:number,y0:number,y1:number,la=MOUTH_FACE+.4,lb=MOUTH_FACE-3)=>{
+      const c=F.at((f0+f1)/2),d=F.dir((f0+f1)/2),nx=d.dz,nz=-d.dx,l=(la+lb)/2
+      put(acc,head,boxAt(Math.abs(la-lb),y1-y0,f1-f0,c.x+nx*l,(y0+y1)/2,c.z+nz*l,yawOf(d.dx,d.dz)))
+    }
+    const top=jrRail(F.at(M.h0).x)-.6     // the revetment's top here (world/canyon.ts banks)
+    faceBox(M.h0-1.2,M.h0,MARU-.9,MARU+CH)
+    faceBox(M.h1,M.h1+1.2,MARU-.9,MARU+CH)
+    faceBox(M.p0-.1,M.p1+.1,MARU-.9,MARU+CH,MOUTH_FACE+.2,MOUTH_FACE-2.5)
+    faceBox(M.h0-1.2,M.h1+1.2,MARU+CH,Math.max(top,MARU+CH+.6)+.5)
+    // inside: walls, roof and floor of a box round each track, only behind the face
+    const D=26
+    for(const P of [A,B]){
+      for(const off of [-MARU_TUBE,MARU_TUBE]){
+        const s0=M.cross(P,off)-.2
+        for(const sec of [[[off,MARU-.7],[off,MARU+CH]],[[off,MARU+CH],[off,MARU-.7]]] as P2[][])put(acc,m.dark,sweep(P,sec,()=>0,{s0,s1:s0+D,step:1}))
+      }
+      const sc=M.cross(P,0)
+      for(const [yy,up] of [[MARU+CH,false],[MARU-.47,true]] as [number,boolean][]){
+        const pos:number[]=[]
+        const s0=sc-6
+        for(let s=s0;s<sc+D;s+=.5)for(let j=-MARU_TUBE;j<MARU_TUBE-1e-3;j+=MARU_TUBE/6){
+          const q=(ss:number,jj:number)=>{const a=P.at(ss);return [a.x+a.dz*jj,a.z-a.dx*jj]}
+          const c=[q(s,j),q(s+.5,j),q(s+.5,j+MARU_TUBE/6),q(s,j+MARU_TUBE/6)]
+          if(!c.every(([x,z])=>behind(x,z)))continue
+          const v=c.map(([x,z])=>[x,yy,z])
+          const tri=up?[0,3,2,0,2,1]:[0,1,2,0,2,3]
+          for(const t of tri)pos.push(...v[t])
+          for(const t of [...tri].reverse())pos.push(...v[t])
+        }
+        const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals()
+        put(acc,m.dark,g)
+      }
+      const e=P.at(sc+D),ed=P.dir(sc+D)
+      put(acc,m.dark,boxAt(2*MARU_TUBE,CH+1,.3,e.x,MARU-.7+(CH+1)/2,e.z,yawOf(ed.dx,ed.dz)))
+    }
   }
   // The north portal: the line goes under Sotobori-dori, which crosses it at a shallow angle, so
   // the mouth is the road's south edge, skewed across the tracks. Along that edge: a wall down to
@@ -325,21 +355,21 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
       const bA=A.project(a.x,a.z),bB=B.project(a.x,a.z)
       const overCut=bA.lat<12&&bB.lat>-12&&bA.dist<30
       if(!overCut)continue
-      const lo=free?MARU-.6:MARU+3.9
+      const lo=free?MARU-.6:MARU+MARU_CLEAR_H+.2
       const st=street(a.x,a.z)
       put(acc,head,boxAt(1.05,st+.2-lo,.7,a.x,(st+.2+lo)/2,a.z,ry))
     }
     if(c0>=0){
       const r0=R.project(edge.at(c0).x,edge.at(c0).z).s-3,r1=R.project(edge.at(c1).x,edge.at(c1).z).s+3
-      for(const sec of [[[-SB_EDGE,MARU+3.85],[SB_EDGE,MARU+3.85]],[[SB_EDGE,MARU+3.85],[-SB_EDGE,MARU+3.85]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
-      for(const sec of [[[SB_EDGE,MARU+4],[SB_EDGE,MARU-.7]],[[SB_EDGE,MARU-.7],[SB_EDGE,MARU+4]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
+      for(const sec of [[[-SB_EDGE,MARU+MARU_CLEAR_H+.2],[SB_EDGE,MARU+MARU_CLEAR_H+.2]],[[SB_EDGE,MARU+MARU_CLEAR_H+.2],[-SB_EDGE,MARU+MARU_CLEAR_H+.2]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
+      for(const sec of [[[SB_EDGE,MARU+MARU_CLEAR_H+.3],[SB_EDGE,MARU-.7]],[[SB_EDGE,MARU-.7],[SB_EDGE,MARU+MARU_CLEAR_H+.3]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
     }
     // the tunnel's side walls under the street (dark concrete), outside both tracks
     for(const [P,off] of [[A,-4.9],[B,4.9]] as [Path,number][]){
       let s0=-1,s1=-1
       // (measured on the wall's own line: the mouth is skewed, so each wall starts at its own s)
       for(let s=0;s<P.len;s+=.5){const a0=P.at(s),a={x:a0.x+a0.dz*off,z:a0.z-a0.dx*off};if(a.x<-20||a.x>70)continue;const r=R.project(a.x,a.z);if(r.lat>-SB_EDGE-.5&&r.lat<SB_EDGE+.5&&r.dist<12){if(s0<0)s0=s;s1=s}}
-      if(s0>=0){const secs=[[[off,MARU+4],[off,MARU-.7]],[[off,MARU-.7],[off,MARU+4]]];if(off<0)secs.reverse()
+      if(s0>=0){const secs=[[[off,MARU+MARU_CLEAR_H+.3],[off,MARU-.7]],[[off,MARU-.7],[off,MARU+MARU_CLEAR_H+.3]]];if(off<0)secs.reverse()
         put(acc,m.dark,sweep(P,secs[0] as P2[],()=>0,{s0,s1:s1+1,step:1}));put(acc,head,sweep(P,secs[1] as P2[],()=>0,{s0,s1:s1+1,step:1,tile:3}))}
     }
     // parapet and guard fence (white posts, two rails, a mesh panel) along the road's south edge

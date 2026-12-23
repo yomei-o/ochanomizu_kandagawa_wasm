@@ -42,6 +42,44 @@ export function maruPortalS(L:Lines){
   return L.maruB.project((pa.x+pb.x)/2,(pa.z+pb.z)/2).s
 }
 
+// The south portal. The tracks come off the bridge straight into the south revetment, which
+// meets them at about 33 degrees: the mouth is a skewed opening in the wall's face, 4.1 m above
+// rail to the lintel (the JR trackbed is only 4.8 m over the rails) and from 2.1 m outside one
+// track to 2.1 m outside the other (the cars are 2.8 m wide), a slim pillar between the tracks.
+export const MARU_CLEAR_H=4.1
+export const MARU_TUBE=2.1             // the tunnel walls: this far each side of a track
+export const MOUTH_FACE=-1.3           // the face of the south revetment at rail height (lateral off L.riverS)
+export type Mouth={h0:number,h1:number,p0:number,p1:number,cross:(P:Path,off:number)=>number}
+export function maruMouth(L:Lines):Mouth{
+  const F=L.riverS
+  // arc length on P where its line at `off` passes the face
+  const cross=(P:Path,off:number)=>{
+    const lat=(s:number)=>{const a=P.at(s);return F.project(a.x+a.dz*off,a.z-a.dx*off).lat-MOUTH_FACE}
+    let lo=0,hi=P.len
+    for(let k=0;k<50;k++){const m=(lo+hi)/2;if(P.at(m).x<70)lo=m;else hi=m}
+    let s=lo;while(s<P.len&&lat(s)>0)s+=.5
+    let a=s-.5,b=s;for(let k=0;k<30;k++){const m=(a+b)/2;if(lat(m)>0)a=m;else b=m}
+    return (a+b)/2
+  }
+  const at=(P:Path,off:number)=>{const s=cross(P,off),q=P.at(s);return F.project(q.x+q.dz*off,q.z-q.dx*off).s}
+  const ends=[at(L.maruA,-MARU_TUBE),at(L.maruB,MARU_TUBE)],mids=[at(L.maruA,MARU_TUBE),at(L.maruB,-MARU_TUBE)]
+  return {h0:Math.min(...ends),h1:Math.max(...ends),p0:Math.min(...mids),p1:Math.max(...mids),cross}
+}
+// Where no ivy may hang: the mouth with its frame and a metre around, and the cars' clearance
+// (2.8 m wide, 3.7 m to the roof kit, plus 0.3 m) along both tracks; half a card more, as `p`
+// is a card's centre.
+export function maruKeepOut(L:Lines){
+  const M=maruMouth(L),A=L.maruA,B=L.maruB,F=L.riverS
+  return (p:T.Vector3)=>{
+    if(p.x<-40||p.x>140)return false
+    const y=p.y-MARU
+    const f=F.project(p.x,p.z)
+    if(f.s>M.h0-2.8&&f.s<M.h1+2.8&&f.lat>-8&&f.lat<4&&y>-2&&y<MARU_CLEAR_H+.85+1.6)return true
+    if(y>-1&&y<3.7+.5+.6)for(const P of [A,B]){const q=P.project(p.x,p.z);if(q.dist<1.4+.3+.5)return true}
+    return false
+  }
+}
+
 export type Banks={
   north:(s:number)=>number,south:(s:number)=>number,      // revetment top heights along riverN / riverS
 }
@@ -155,8 +193,9 @@ const CARD=new T.PlaneGeometry(1,1)
 // Cover a wall with ivy. `face(s,t)` gives the point on the wall face at arc length s and
 // height fraction t (0 bottom, 1 top) and the face's outward normal (horizontal).
 type Face=(s:number,t:number)=>{p:T.Vector3,n:T.Vector3,h:number}
-export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,o:{cover:number,seed:number,density?:number,drape?:number,scale?:number,curtains?:number}){
+export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,o:{cover:number,seed:number,density?:number,drape?:number,scale?:number,curtains?:number,avoid?:(p:T.Vector3)=>boolean}){
   const r=random(o.seed)
+  const no=o.avoid??(()=>false)
   const dens=o.density??2.6,sc=o.scale??1
   const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),sv=new T.Vector3()
   for(let s=s0;s<s1;s+=.45){
@@ -187,7 +226,7 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
         g.userData.keepUV=true
         // shade class: inner layers dark, top layer lit, a few yellowing
         const cls=L<layers-1?0:(r()<.12?3:(t>.6||r()<.45)?2:1)
-        out[cls].push(g)
+        if(!no(v))out[cls].push(g)
       }
       // curtains: where the vine has climbed over the fence it falls back in big bright masses
       // a few metres long, bulging out from the face
@@ -201,7 +240,7 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
             e.set(-(.1+r()*.6),Math.atan2(F3.n.x,F3.n.z)+(r()-.5)*1.6,(r()-.5)*3,'YXZ');q.setFromEuler(e);sv.setScalar((.6+r()*.5)*sc);m.compose(v,q,sv)
             const g=CARD.clone().applyMatrix4(m);g.userData.keepUV=true
             const nn=new T.Vector3(F3.n.x,.5+r()*.4,F3.n.z).normalize(),na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nn.x,nn.y,nn.z)
-            out[r()<.25?3:r()<.8?2:1].push(g)
+            if(!no(v))out[r()<.25?3:r()<.8?2:1].push(g)
           }
         }
       }
@@ -213,7 +252,7 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
           e.set(-.1,Math.atan2(F2.n.x,F2.n.z)+(r()-.5),(r()-.5)*2,'YXZ');q.setFromEuler(e);sv.setScalar(.6+r()*.4);m.compose(v,q,sv)
           const g=CARD.clone().applyMatrix4(m);g.userData.keepUV=true
           const na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,F2.n.x,.3,F2.n.z)
-          out[1].push(g)
+          if(!no(v))out[1].push(g)
         }
       }
     }
@@ -229,7 +268,7 @@ export function mergeInto(g:T.Group,m:T.Material,geos:T.BufferGeometry[],chunk=1
 
 // A revetment face along a bank. side +1: the river is to the right of the path (north
 // bank), -1: to the left (south bank). Batter: how far the top leans back (m).
-function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number,batter:number,mat:T.Material,cap:T.Material){
+function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number,batter:number,mat:T.Material,cap:T.Material,yr?:[number,number]){
   const pos:number[]=[],uv:number[]=[],idx:number[]=[]
   const rows=7
   const n=Math.ceil((s1-s0)/1.5)
@@ -238,8 +277,10 @@ function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number
     const lx=d.dz*side,lz=-d.dx*side          // away from the river (into the bank)
     const H=top(s)
     for(let k=0;k<=rows;k++){
-      const t=k/rows,y=WATER-1.5+(H-(WATER-1.5))*t
-      const back=batter*Math.pow(t,1.3)
+      // (yr: only the part of the face between these heights; the batter as for the whole face)
+      const ya=yr?Math.max(WATER-1.5,yr[0]):WATER-1.5,yb=yr?Math.min(H,yr[1]):H
+      const y=ya+(yb-ya)*k/rows,t=(y-(WATER-1.5))/(H-(WATER-1.5))
+      const back=batter*Math.pow(Math.max(0,t),1.3)
       pos.push(a.x+lx*back,y,a.z+lz*back)
       uv.push(s/4,y/4)
     }
@@ -256,6 +297,7 @@ function revetment(p:Path,side:number,top:(s:number)=>number,s0:number,s1:number
   g.setIndex(idx);g.computeVertexNormals()
   const grp=new T.Group()
   grp.add(new T.Mesh(g,mat))
+  if(yr&&yr[1]<99)return grp
   // a coping strip on top, running back 2.5 m (covers the gap to the terrain)
   const cp:number[]=[],cu:number[]=[],ci:number[]=[]
   for(let i=0;i<=n;i++){
@@ -319,7 +361,13 @@ export function buildCanyon(L:Lines,B:Banks){
   const sN0=L.riverN.project(-110,-45).s,sN1=L.riverN.project(680,300).s
   const sS0=L.riverS.project(-110,-30).s,sS1=L.riverS.project(680,320).s
   g.add(revetment(L.riverN,1,B.north,sN0,sN1,.9,wallN,cap))
-  g.add(revetment(L.riverS,-1,B.south,sS0,sS1,1.6,wallS,cap))
+  {// the south one with the Marunouchi's mouth in it: below the track and above the lintel only
+    const M=maruMouth(L)
+    g.add(revetment(L.riverS,-1,B.south,sS0,M.h0,1.6,wallS,cap))
+    g.add(revetment(L.riverS,-1,B.south,M.h1,sS1,1.6,wallS,cap))
+    g.add(revetment(L.riverS,-1,B.south,M.h0,M.h1,1.6,wallS,cap,[WATER-1.5,MARU-.75]))
+    g.add(revetment(L.riverS,-1,B.south,M.h0,M.h1,1.6,wallS,cap,[MARU+MARU_CLEAR_H,999]))
+  }
   // The south revetment's concrete buttresses (a rib every 5.5 m, the old wall between them),
   // the lower part of the north one in dressed stone with a few drain holes.
   {
@@ -342,10 +390,11 @@ export function buildCanyon(L:Lines,B:Banks){
   const tones=[0x6a7428,0x8ea436,0xbccc48,0xd0b852]
   const iv:T.BufferGeometry[][]=[[],[],[],[]]
   const fS=faceOf(L.riverS,-1,B.south,1.6),fN=faceOf(L.riverN,1,B.north,.9)
-  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45})
-  ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6})
-  ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3})
-  ivyCover(iv,fN,L.riverN.project(80,15).s,L.riverN.project(560,290).s,{cover:.38,seed:8,density:1.8})
+  const keep=maruKeepOut(L)
+  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45,avoid:keep})
+  ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6,avoid:keep})
+  ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3,avoid:keep})
+  ivyCover(iv,fN,L.riverN.project(80,15).s,L.riverN.project(560,290).s,{cover:.38,seed:8,density:1.8,avoid:keep})
   console.log('ivy cards',iv.map(l=>l.length).join(' '))
   iv.forEach((list,i)=>mergeInto(g,ivyMat(tones[i],3+i),list))
   g.traverse(o=>{if(o instanceof T.Mesh){o.receiveShadow=true;o.castShadow=true}})
