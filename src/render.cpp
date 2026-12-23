@@ -96,6 +96,7 @@ struct DrawCtx {
   bool mirror=false;         // the reflection pass: nothing below the water is drawn
   float clipY=-1e9f;
   bool water=false;float time=0;float waterY=0;int matIndex=-1;bool organic=false;float weatherAmt=1;bool glass=false;
+  const CityGrid* city=nullptr;
   float fogDensity;
   bool blend,additive,cutout,depthWrite,basic,useShadow;
   float alphaTest,opacity;
@@ -125,6 +126,66 @@ struct DrawCtx {
 // relief toward the sun. Only on dark green texels; it fades out where a
 // pixel covers more than a couple of metres (it would only shimmer).
 // viewer/main.ts has the same in GLSL.
+// March a reflected ray from P along R through the city grid: the first block it meets
+// (its lit colour, with floor lines), or false for the sky.
+// One level of the grid walk: cells of size `cell` from x0,z0 (n across), from t0 to t1
+// along the ray. visit(ix,iz,tEnter,side) returns true to stop.
+template<class F>
+static bool gridWalk(float x0,float z0,float cell,int n,Vec3 P,Vec3 R,float t0,float t1,F visit){
+  float px=P.x+R.x*t0,pz=P.z+R.z*t0;
+  float fx=(px-x0)/cell,fz=(pz-z0)/cell;
+  int ix=(int)std::floor(fx),iz=(int)std::floor(fz);
+  int sx=R.x>0?1:-1,sz=R.z>0?1:-1;
+  float ax=std::fabs(R.x)+1e-9f,az=std::fabs(R.z)+1e-9f;
+  float dtx=cell/ax,dtz=cell/az;
+  float tx=t0+(R.x>0?ix+1-fx:fx-ix)*cell/ax,tz=t0+(R.z>0?iz+1-fz:fz-iz)*cell/az;
+  float t=t0;int side=-1;
+  for(int k=0;k<256&&t<t1;k++){
+    if(ix<0||iz<0||ix>=n||iz>=n)return false;
+    float tn=std::min(std::min(tx,tz),t1);
+    if(visit(ix,iz,t,tn,side))return true;
+    if(tx<tz){t=tx;tx+=dtx;ix+=sx;side=0;}else{t=tz;tz+=dtz;iz+=sz;side=1;}
+  }
+  return false;
+}
+// March a reflected ray from P along R through the city grid: the first block it meets
+// (its lit colour, with floor lines), or false for the sky. Blocks of 8x8 cells keep
+// their tallest top, so the walk skips open air quickly.
+static bool cityHit(const CityGrid& G,const Era& e,Vec3 P,Vec3 N,Vec3 R,Vec3& out,float& dist){
+  // start a cell and more out from the wall: its own cells are not a neighbour
+  {float nl=std::sqrt(N.x*N.x+N.z*N.z);if(nl>.3f){P.x+=N.x/nl*G.cell*1.3f;P.z+=N.z/nl*G.cell*1.3f;}}
+  float hl=std::sqrt(R.x*R.x+R.z*R.z);
+  if(hl<1e-3f)return false;
+  // where the ray leaves the height range [0,maxH]
+  float tEnd=900;
+  if(R.y>1e-4f)tEnd=std::min(tEnd,(G.maxH-P.y)/R.y);
+  else if(R.y<-1e-4f)tEnd=std::min(tEnd,-P.y/R.y);
+  if(tEnd<=0)return false;
+  const int B=CityGrid::B,nb=G.n/B;
+  int hx=0,hz=0,hside=0;float ht=0;
+  bool hit=gridWalk(G.x0,G.z0,G.cell*B,nb,P,R,0,tEnd,[&](int bx,int bz,float ta,float tb,int){
+    float ylo=P.y+R.y*(R.y>0?ta:tb);
+    if(ylo>=G.bmax[(size_t)bz*nb+bx])return false;
+    return gridWalk(G.x0,G.z0,G.cell,G.n,P,R,ta,tb,[&](int ix,int iz,float a,float,int sd){
+      float y=P.y+R.y*a;
+      if(G.h[(size_t)iz*G.n+ix]>y&&sd>=0){hx=ix;hz=iz;ht=a;hside=sd;return true;}
+      return false;
+    });
+  });
+  if(!hit)return false;
+  float y=P.y+R.y*ht;
+  uint32_t c=G.col[(size_t)hz*G.n+hx];
+  Vec3 alb{(c&255)/255.f,((c>>8)&255)/255.f,((c>>16)&255)/255.f};
+  int sx=R.x>0?1:-1,sz=R.z>0?1:-1;
+  Vec3 n=hside==0?Vec3((float)-sx,0,0):Vec3(0,0,(float)-sz);
+  float ndl=std::max(0.f,n.x*e.sun.x+n.z*e.sun.z);
+  Vec3 lit=alb*(e.skyUp*.5f)+Vec3(alb.x*e.sunPower.x,alb.y*e.sunPower.y,alb.z*e.sunPower.z)*(ndl*.22f);
+  // rows of windows: the floor slabs light, the glazing darker (a glass tower mirrors the sky)
+  float fl=y/3.7f-std::floor(y/3.7f);
+  float win=fl<.28f?1.f:(c>>24)?.75f:.6f;
+  out=lit*win;dist=ht;
+  return true;
+}
 inline float sstepR(float a,float b,float x){float t=std::clamp((x-a)/(b-a),0.f,1.f);return t*t*(3-2*t);}
 inline float vhash(int i,int j){
   uint32_t h=(uint32_t)i*1597334677u^(uint32_t)j*3812015801u;
@@ -360,21 +421,19 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
             if(m>3)env=env*(3/m);
             if(R.y<0)env=env*std::max(.25f,1+R.y*3);   // below the horizon: the ground, darker
             if(c.glass){
-              // A curtain wall mirrors the city as well as the sky: a skyline of neighbouring
-              // blocks (their height in elevation per slice of azimuth, different for each
-              // tower and each stretch of wall), grey faces with rows of windows.
+              // A curtain wall mirrors the clouds and the blocks round it: the sharp cloud
+              // layer over the sky, then the ray marched through the city grid.
               Vec3 Rn=normalize(R);
-              float az=std::atan2(Rn.z,Rn.x),el=std::asin(std::clamp(Rn.y,-1.f,1.f));
-              float seed=std::floor(P.x*.031f)*7.1f+std::floor(P.z*.029f)*3.7f;
-              float u=az*5.f+seed;int k=(int)std::floor(u);
-              float hb=.06f+.34f*vhash(k,(int)seed)*(.4f+.6f*vhash(k+11,3));
-              float edge=sstepR(-.02f,.02f,hb-el);
-              if(edge>0){
-                // the reflected blocks: grey, darker low down, a soft gradient (no window grid)
-                float lum=(.13f+.14f*vhash(k,19))*(.7f+.3f*sstepR(-.1f,hb,el));
-                Vec3 sk=c.era->skyUp;
-                Vec3 bld=Vec3(sk.x*lum*1.04f,sk.y*lum,sk.z*lum*.96f);
-                env=env+(bld-env)*edge;
+              const Sky& sky=c.era->sky;
+              if(sky.hasClouds()&&Rn.y>0){
+                Vec3 Lc;float A=sky.cloudAt(Rn,c.era->sun,Lc);
+                if(A>0){float el=std::asin(Rn.y);float k=1-sstepR(sky.ce1-.06f,sky.ce1,el);env=env*(1-A*k)+Lc*k;}
+              }
+              Vec3 hc;float hd;
+              static const bool noCity=getenv("TP_NOCITY")!=nullptr;
+              if(!noCity&&c.city&&c.city->ok()&&cityHit(*c.city,*c.era,P,N,Rn,hc,hd)){
+                float haze=1-std::exp(-hd*.0016f);
+                env=hc+(c.fog-hc)*haze;
               }
             }
             float fw=std::pow(1-NdV,5.f)*(1-c.rough)*(1-c.rough);
@@ -382,10 +441,14 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               // Coated curtain-wall glass: a strong mirror (~0.25 face-on, Fresnel to 1) tinted by
               // the glass, over a dim interior; the mullions and spandrels keep their paint.
               float pane=1-std::clamp((r*.2126f+g*.7152f+b*.0722f)*6.f,0.f,.85f);
-              float mx=std::max(r,std::max(g,b))+1e-4f;
-              float tb=std::clamp(mx/.25f,.3f,1.1f);   // dark coated glass reflects less (the tone's value)
-              Vec3 tint{(.25f+.75f*r/mx)*tb,(.25f+.75f*g/mx)*tb,(.25f+.75f*b/mx)*tb};
-              float kk=(.3f+.7f*std::pow(1-NdV,4.f))*pane;
+              // the glass's tone: the vertex keeps it under an open sky (scene.cpp)
+              const Vec3& su=c.era->skyUp;
+              Vec3 tone{a[A_AR]*w/(su.x*.5f+1e-4f),a[A_AG]*w/(su.y*.5f+1e-4f),a[A_AB]*w/(su.z*.5f+1e-4f)};
+              float mx=std::max(tone.x,std::max(tone.y,tone.z))+1e-4f;
+              float tl=tone.x*.2126f+tone.y*.7152f+tone.z*.0722f;
+              float tb=std::clamp(.38f+tl*1.2f,.38f,1.15f);   // dark coated glass reflects less
+              Vec3 tint{(.5f+.5f*tone.x/mx)*tb,(.5f+.5f*tone.y/mx)*tb,(.5f+.5f*tone.z/mx)*tb};
+              float kk=(.35f+.65f*std::pow(1-NdV,4.f))*pane;
               cr=cr*(1-.85f*pane)+env.x*kk*tint.x;cg=cg*(1-.85f*pane)+env.y*kk*tint.y;cb=cb*(1-.85f*pane)+env.z*kk*tint.z;
             }else{
             cr+=env.x*rw*(c.f0.x+(1-c.f0.x)*fw);cg+=env.y*rw*(c.f0.y+(1-c.f0.y)*fw);cb+=env.z*rw*(c.f0.z+(1-c.f0.z)*fw);
@@ -555,7 +618,7 @@ void drawBand(const View& V,Frame& f,int y0,int y1,DrawStats& st,long long* coun
     c.shadow=&e.shadow;
     c.emissive=m.emissive;
     c.fog=e.fog;c.fogDensity=e.fogDensity;c.off=it.off;c.xm=it.xm;
-    c.matIndex=cl.material;c.organic=m.organic;c.weatherAmt=m.weatherAmt;c.glass=m.info.find("facade_glass")!=std::string::npos;c.mirror=V.mirror;c.clipY=V.waterY-.02f;c.water=m.water&&!V.mirror;c.time=V.time;c.waterY=V.waterY;c.cam=cam.pos;
+    c.matIndex=cl.material;c.organic=m.organic;c.weatherAmt=m.weatherAmt;c.glass=m.info.find("facade_glass")!=std::string::npos;c.city=&s.city;c.mirror=V.mirror;c.clipY=V.waterY-.02f;c.water=m.water&&!V.mirror;c.time=V.time;c.waterY=V.waterY;c.cam=cam.pos;
     c.blend=m.blend();c.additive=(m.flags&M_ADDITIVE)!=0;
     c.cutout=m.cutout()||(c.tex&&c.tex->hasAlpha&&!c.blend&&m.organic);
     c.alphaTest=m.alphaTest>0?m.alphaTest:.5f;

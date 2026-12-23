@@ -600,6 +600,39 @@ void finishScene(Scene& s) {
   maps.clear();
   lap("sky visibility");
 
+  // The city grid for the curtain walls' reflections: every facade's walls, rasterised
+  // along their edges onto 5 m cells (max height, its colour).
+  {
+    CityGrid& G=s.city;G.n=400;G.h.assign((size_t)G.n*G.n,0);G.col.assign((size_t)G.n*G.n,0);
+    for(int ci:s.eras[base].clusters){
+      const Cluster& cl=s.clusters[ci];
+      if(cl.model>=0||cl.pend.empty())continue;
+      const Material& mat=s.materials[cl.material];
+      if(mat.info.find("\"facade_")==std::string::npos)continue;
+      bool gl=mat.info.find("facade_glass")!=std::string::npos;
+      for(size_t t=0;t+2<cl.idx.size();t+=3){
+        const Vtx* V3[3]={&cl.v[cl.idx[t]],&cl.v[cl.idx[t+1]],&cl.v[cl.idx[t+2]]};
+        float top=std::max(V3[0]->y,std::max(V3[1]->y,V3[2]->y)),bot=std::min(V3[0]->y,std::min(V3[1]->y,V3[2]->y));
+        if(top-bot<2.5f)continue;
+        const float* a=&cl.pend[cl.idx[t]*6];
+        uint32_t c=(uint32_t)std::clamp(a[0]*255.f,0.f,255.f)|(uint32_t)std::clamp(a[1]*255.f,0.f,255.f)<<8|(uint32_t)std::clamp(a[2]*255.f,0.f,255.f)<<16|(gl?1u<<24:0);
+        for(int e2=0;e2<3;e2++){
+          const Vtx& p=*V3[e2];const Vtx& q=*V3[(e2+1)%3];
+          float L=std::hypot(q.x-p.x,q.z-p.z);int n=1+(int)(L/(G.cell*.4f));
+          for(int k=0;k<=n;k++){
+            float x=p.x+(q.x-p.x)*k/n,z=p.z+(q.z-p.z)*k/n;
+            int ix=(int)std::floor((x-G.x0)/G.cell),iz=(int)std::floor((z-G.z0)/G.cell);
+            if(ix<0||iz<0||ix>=G.n||iz>=G.n)continue;
+            size_t i=(size_t)iz*G.n+ix;
+            if(top>G.h[i]){G.h[i]=top;G.col[i]=c;}
+          }
+        }
+        G.maxH=std::max(G.maxH,top);
+      }
+    }
+    int nb=G.n/CityGrid::B;G.bmax.assign((size_t)nb*nb,0);
+    for(int z=0;z<G.n;z++)for(int x=0;x<G.n;x++){float& m=G.bmax[(size_t)(z/CityGrid::B)*nb+x/CityGrid::B];m=std::max(m,G.h[(size_t)z*G.n+x]);}
+  }
   // Light each era's vertices.
   for(int ei:lit){
     Era& e=s.eras[ei];
@@ -644,6 +677,7 @@ void finishScene(Scene& s) {
       bool dbl=(mat.flags&M_DOUBLE)!=0;
       bool basic=(mat.flags&M_BASIC)!=0;
       bool lamp=jsonTrue(mat.info,"lamp");
+      bool glassMat=mat.info.find("facade_glass")!=std::string::npos;
       for(size_t i=0;i<cl.v.size();i++){
         Vtx& v=cl.v[i];
         const float* p=&cl.pend[i*6];
@@ -679,6 +713,9 @@ void finishScene(Scene& s) {
           if(mat.indoor)rad=rad+e.indoor;
           float gloss=1-mat.rough*.75f;
           amb=diffuse*rad+f0*rad*gloss;
+          // curtain walls: the vertex keeps the glass's own tone under an open sky (render.cpp
+          // reads the tint back from it and adds the reflections per pixel)
+          if(glassMat)amb=albedo*skyUp*.5f;
           float ndl=dot(n,e.sun);
           if(dbl)ndl=std::fabs(ndl)*(ndl>0?1:.55f);
           ndl=std::max(0.f,ndl);

@@ -231,7 +231,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const tones=TONES[kind]
     let tone=tones[Math.floor(hash(hx,hz,2)*tones.length)]
     // the towers in the photo: the big one on the right dark blue-green, the slim ones on the left silver-blue
-    if(kind==='glass'){if(Math.hypot(cx-95,cz-105)<45)tone=0x2c6258;else if(cx>150&&cz>-60&&cz<160&&h>70)tone=0xb8c8d8}
+    const PHOTO_TONES:Record<string,number>={'13101-bldg-8611':0x30565a,'13101-bldg-11322':0xc4d4e4,'13101-bldg-9067':0xbcd0d8,'13101-bldg-9607':0x303438,'13101-bldg-9346':0x34383c}
+    if(kind==='glass'&&b.key&&PHOTO_TONES[b.key]!==undefined)tone=PHOTO_TONES[b.key]
     // kept up: only a slight dulling on some
     col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
     if(kind==='wood')col.lerp(new T.Color(0x8a857b),.12+.2*hash(hx,hz,3))   // these are old
@@ -427,7 +428,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
   const group=new T.Group()
   const add=(list:T.BufferGeometry[],m:T.Material)=>{
     for(let i=0;i<list.length;i+=500){
-      const g=mergeGeometries(list.slice(i,i+500),false)
+      const g=mergeGeometries(list.slice(i,i+500).map(x=>x.index?x.toNonIndexed():x),false)
       if(!g)continue
       const mesh=new T.Mesh(g,m);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh)
     }

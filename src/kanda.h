@@ -172,6 +172,18 @@ struct GIGrid {
 };
 bool loadGI(const uint8_t* data,size_t size,GIGrid& g);
 
+// The city's blocks seen from above (heights and colours on a coarse grid): what the
+// curtain walls reflect (render.cpp marches the reflected ray through it).
+struct CityGrid {
+  float x0=-1000,z0=-1000,cell=5;int n=0;
+  std::vector<float> h;          // top of the tallest facade in the cell (0 = open)
+  std::vector<uint32_t> col;     // its albedo, 8 bits per channel (linear * 255); alpha 1 = glass
+  float maxH=0;
+  static const int B=8;
+  std::vector<float> bmax;      // per block of BxB cells: the tallest top
+  bool ok() const {return n>0;}
+};
+
 struct Scene {
   std::vector<Texture> textures;
   std::vector<Material> materials;
@@ -180,6 +192,7 @@ struct Scene {
   std::vector<Obstacle> obstacles;
   std::vector<Walkway> walkways;
   GIGrid gi;
+  CityGrid city;
   float spawn[4]={0,0,3.14159f,0};   // x z yaw pitch
   // view[0..1]: the direction the train runs (x,z; it moves by dz along it),
   // view[2]: eye height when there are no walkways (free camera), view[3]: fovY.

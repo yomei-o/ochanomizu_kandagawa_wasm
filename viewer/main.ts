@@ -117,6 +117,40 @@ async function main(){
     refl.rotation.x=-Math.PI/2;refl.position.y=WATER
     o.visible=false;o.parent!.add(refl)
   }})
+  // curtain walls mirror the city round them, not just the sky: one cube map rendered
+  // among the towers (the WASM renderer marches the reflected ray through a city grid)
+  {
+    const glass:T.MeshStandardMaterial[]=[]
+    world.traverse(o=>{if(o instanceof T.Mesh&&(o.material as T.Material).name==='facade_glass')glass.push(o.material as T.MeshStandardMaterial)})
+    if(glass.length){
+      const rt=new T.WebGLCubeRenderTarget(512,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+      const cc=new T.CubeCamera(4,4000,rt);cc.position.set(40,55,25);scene.add(cc)
+      world.traverse(o=>{if(o instanceof T.Mesh&&(o.material as T.Material).name==='facade_glass')o.visible=false})
+      cc.update(renderer,scene)
+      world.traverse(o=>{if(o instanceof T.Mesh&&(o.material as T.Material).name==='facade_glass')o.visible=true})
+      for(const m of glass){
+        m.envMap=rt.texture;m.envMapIntensity=.4
+        // as render.cpp: the panes (dark in the texture) a tinted mirror, the frames paint
+        const prev=m.onBeforeCompile,pk=m.customProgramCacheKey()
+        m.onBeforeCompile=(sh,r)=>{
+          prev?.call(m,sh,r)
+          sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>',`
+            float glassPane=1.-clamp(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))*6.,0.,.85);
+            #include <color_fragment>
+            { vec3 tn=vColor.rgb;float mx=max(tn.r,max(tn.g,tn.b))+1e-4;
+              float tb=clamp(.38+dot(tn,vec3(.2126,.7152,.0722))*1.2,.38,1.15);
+              diffuseColor.rgb=mix(diffuseColor.rgb,(.5+.5*tn/mx)*tb*.38,glassPane); }`)
+            .replace('#include <metalness_fragment>','#include <metalness_fragment>\nmetalnessFactor=mix(.1,1.,glassPane);')
+            // the Fresnel sheen at a slant keeps the glass's tint (a coated pane)
+            .replace('#include <opaque_fragment>',`{ vec3 tn=vColor.rgb;float mx=max(tn.r,max(tn.g,tn.b))+1e-4;float tl=dot(tn,vec3(.2126,.7152,.0722));
+              outgoingLight*=mix(vec3(1.),(.25+.75*tn/mx)*mix(.6,1.,clamp(tl*2.5,0.,1.)),glassPane); }
+            #include <opaque_fragment>`)
+        }
+        m.customProgramCacheKey=()=>pk+'|glass'
+        m.needsUpdate=true
+      }
+    }
+  }
   // trains
   const proto=new Map<string,T.Group>();for(const mm of models)proto.set(mm.name,mm.group)
   const trainGroup=new T.Group();scene.add(trainGroup)
