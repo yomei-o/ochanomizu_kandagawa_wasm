@@ -13,6 +13,7 @@ static std::vector<uint8_t> readFile(const std::string& p) {
 
 int main(int argc,char** argv){
   if(argc<3){fprintf(stderr,"walk <scene.bin> <docs> [script]\n");return 1;}
+  setvbuf(stdout,nullptr,_IONBF,0);
   std::vector<uint8_t> data=readFile(argv[1]);
   tp_begin("");
   std::string docs=argv[2];
@@ -43,7 +44,7 @@ int main(int argc,char** argv){
       float tx=(float)atof(pt.c_str()),tz=(float)atof(strchr(pt.c_str(),',')+1);
       tp_key(K_W,1);
       int f=0;float best=1e9f,stall=0;
-      for(;f<2400;f++){
+      for(;f<900;f++){
         Walk& w=app->walk;
         float dx=tx-w.px,dz=tz-w.pz,d=std::sqrt(dx*dx+dz*dz);
         if(d<.35f)break;
