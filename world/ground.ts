@@ -107,9 +107,19 @@ export function processPhoto(src:CanvasImageSource&{width:number,height:number},
         if(bush>.5){r=.034*v;gg=.058*v;b=.022*v}
         else{const st=(Math.floor((g.height(x,z))*2.5)%2)?1:.86;r=.13*st*v;gg=.118*st*v;b=.098*st*v}
       }else if(half<1000){
-        // planting: shrubs and lawn read green, not the grey-teal of the photo's shade
+        // The photo's green between the buildings is mostly the trees over paving: forecourts and
+        // sidewalks with planting beds (granite kerbs round them), not lawns. Beds where a slow
+        // noise is high, a kerb at their edge, pavers elsewhere.
+        const x=-half+(i+.5)*2*half/W,z=-half+(j+.5)*2*half/H
+        const bed=vn(x*.22+11,z*.22+5)*.7+vn(x*.6,z*.6)*.3
         const v=.8+.4*hsh(i,j)
-        r=(.045*.7+r*.3)*v;gg=(.085*.7+gg*.3)*v;b=(.03*.7+b*.3)*v
+        if(bed>.6){r=(.045*.7+r*.3)*v;gg=(.085*.7+gg*.3)*v;b=(.03*.7+b*.3)*v}
+        else if(bed>.57){const k=.26*(.95+.1*hsh(i,j));r=k*1.01;gg=k;b=k*.96}
+        else{
+          const blk=hsh(Math.floor(x/3),Math.floor(z/3)),w2=.95+.1*hsh(i,j)
+          const pl=(.2+.035*blk)*w2
+          r=pl*1.02*.85+r*.15;gg=pl*.85+gg*.15;b=pl*.94*.85+b*.15
+        }
       }
       d[o]=srgb(r);d[o+1]=srgb(gg);d[o+2]=srgb(b);d[o+3]=255
     }
