@@ -1376,6 +1376,8 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
       st.triangles+=ms.triangles;st.pixels+=ms.pixels;
       const int W=f.w,H=f.h;
       int nb=std::min(H,g_pool.threads()*2);
+      static const float WSKY=getenv("WSKY")?atof(getenv("WSKY")):1.4f,WBANK=getenv("WBANK")?atof(getenv("WBANK")):.55f;
+      static const float WK0=getenv("WK")?atof(getenv("WK")):.17f,WK1=WK0*.97f,WK2=WK0*.64f;
       g_pool.run(nb,[&](int b){
         for(int y=std::max(y0,H*b/nb);y<std::min(y1,H*(b+1)/nb);y++)for(int x=0;x<W;x++){
           size_t i=(size_t)y*W+x;float k=f.waterF[i];
@@ -1389,7 +1391,18 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
           float lm=m[0]*.3f+m[1]*.59f+m[2]*.11f,ds=.6f;
           float m0=m[0]+(lm-m[0])*ds,m1=m[1]+(lm-m[1])*ds,m2=m[2]+(lm-m[2])*ds;
-          o[0]+=m0*k*.18f;o[1]+=m1*k*.175f;o[2]+=m2*k*.115f;
+          // The murky water flattens what it mirrors: the sky (and its clouds) comes back as
+          // an even grey, and the banks much darker than they look in air (the photo: the
+          // ivy wall mirrors as a dark olive band, the leaves seen from under their shade).
+          float g;
+          const bool bank=M.depth[j]>0;
+          if(!bank)g=std::pow(WSKY/std::max(lm,1e-3f),.6f);
+          else{
+            g=WBANK*std::pow(WSKY/std::max(lm,1e-3f),.5f);
+            m0+=(lm-m0)*.6f;m1+=(lm-m1)*.6f;m2+=(lm-m2)*.6f;
+          }
+          m0*=g;m1*=g;m2*=g;
+          o[0]+=m0*k*WK0;o[1]+=m1*k*WK1;o[2]+=m2*k*WK2;
         }
       });
     }
