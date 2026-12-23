@@ -135,6 +135,16 @@ export async function walkScene(eras:Record<string,T.Object3D>,
   const m4=new T.Matrix4(),im=new T.Matrix4(),nm=new T.Matrix3(),v=new T.Vector3()
   const ic=new T.Color()
   let done=0
+  if(process.env.GEOSTATS){
+    // GEOSTATS=1: vertex counts by material name and by distance band from the photo view
+    const by=new Map<string,number[]>()
+    for(const {mesh} of meshes){const g=mesh.geometry as T.BufferGeometry,p=g.attributes.position;if(!p)continue
+      const mm=mesh.material as any,k=mm.name||((mm.vertexColors?'vc ':'')+(mm.map?.name||mm.map?.image?.width||'')+' #'+(mm.color?.getHexString?.()??'')+(mm.userData?.organic?' org':'')+(mm.alphaTest?' cut':''))
+      g.computeBoundingSphere();const c=g.boundingSphere!.center.clone().applyMatrix4(mesh.matrixWorld)
+      const dd=Math.hypot(c.x-10,c.z+8),band=dd<150?0:dd<300?1:dd<600?2:3
+      let e=by.get(k);if(!e){e=[0,0,0,0];by.set(k,e)}e[band]+=p.count}
+    for(const [k,e] of [...by].sort((a,b)=>b[1].reduce((x,y)=>x+y)-a[1].reduce((x,y)=>x+y)).slice(0,30))console.log('geo',k.padEnd(28),e.map(v=>(v/1000).toFixed(0)+'k').join(' '))
+  }
   for(const {era,mesh,instance} of meshes){
     const g=mesh.geometry as T.BufferGeometry
     const p=g.attributes.position

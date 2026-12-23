@@ -514,7 +514,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       }
     }
     // roof clutter near the view: plant rooms, AC units, water tanks, a parapet rail
-    if(d<700&&area>40&&!b.part){
+    // (LOD: past ~450 m the roof clutter and parapets are a pixel or two: left out)
+    if(d<450&&area>40&&!b.part){
       const nb=Math.min(10,2+Math.floor(area/90))
       for(let k=0;k<nb;k++){
         const q=pts[Math.floor(hash(cx,cz,10+k)*pts.length)],t=.25+.5*hash(cx,cz,20+k)
@@ -538,7 +539,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       c3.deleteAttribute('uv');c3.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(c3.attributes.position.count*2),2))
       const cc=new T.Color(hex);c3.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(c3.attributes.position.count*3).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3))
       clutter.push(c3.toNonIndexed())}
-    if(d<900&&!b.part){
+    if((d<450||(kind==='glass'&&d<900))&&!b.part){
       // the parapet round the roof (glass towers: a metal crown)
       const roofPts=setback?pts.map(p=>{const rad=Math.sqrt(area/Math.PI),k=Math.max(.55,1-1.8/rad);return [cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]}):pts
       const pc=kind==='glass'?new T.Color(0x6a7074):col.clone().multiplyScalar(.9)
