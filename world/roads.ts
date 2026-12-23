@@ -8,7 +8,7 @@ import type { Ground } from './ground'
 import { mat, walkedAsphalt, floor } from '../scene/kit'
 import { mergeInto } from './canyon'
 
-const WIDTH:Record<string,number>={trunk:15,primary:14,secondary:12,tertiary:9,unclassified:6,residential:5.5,living_street:4.5,service:3.5,pedestrian:5}
+export const WIDTH:Record<string,number>={trunk:15,primary:14,secondary:12,tertiary:9,unclassified:6,residential:5.5,living_street:4.5,service:3.5,pedestrian:5}
 
 export function buildRoads(osm:Osm,L:Lines,ground:Ground,skip:(x:number,z:number)=>boolean){
   const g=new T.Group()

@@ -10,7 +10,7 @@ import { buildRail } from './rail'
 import { buildTown } from './town'
 import { buildBridge } from './bridge'
 import { buildGreen } from './green'
-import { buildRoads } from './roads'
+import { buildRoads, WIDTH } from './roads'
 import { carModel, timetable, placeCars, type CarModel } from './trains'
 import { PHOTO_VIEW, HB, WATER } from './frame'
 
@@ -45,6 +45,23 @@ function override(L:Lines){
       if(x>8&&r.lat<-SB_EDGE+1.5&&n.lat>0&&n.dist<40&&a.lat>-11&&b.lat<9&&a.dist<30)return Math.min(h,MARU-.5)
     }
     return h
+  }
+}
+
+// Where a tree may stand: not on a carriageway (centreline + half its width + the margin),
+// a track (3 m + margin from any rail), the river between its banks, or in a building.
+export function treeClear(osm:Osm,L:Lines,blds:{g:[number,number][]}[]){
+  const roads=osm.roads.filter(r=>WIDTH[r.k]&&!r.bridge).map(r=>({w:WIDTH[r.k],g:r.g}))
+  const segDist=(x:number,z:number,g:[number,number][])=>{let d=1e9;for(let i=1;i<g.length;i++){const ax=g[i-1][0],az=g[i-1][1],bx=g[i][0]-ax,bz=g[i][1]-az,l=bx*bx+bz*bz||1;const t=Math.max(0,Math.min(1,((x-ax)*bx+(z-az)*bz)/l));d=Math.min(d,Math.hypot(x-ax-bx*t,z-az-bz*t))}return d}
+  const inside=(x:number,z:number,g:[number,number][])=>{let c=false;for(let i=0,j=g.length-1;i<g.length;j=i++){const [xi,zi]=g[i],[xj,zj]=g[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c}
+  const near=blds.filter(b=>Math.hypot(b.g[0][0],b.g[0][1])<900)
+  return (x:number,z:number,m:number)=>{
+    for(const r of roads)if(segDist(x,z,r.g as [number,number][])<r.w/2+m)return false
+    for(const r of osm.rails)if(segDist(x,z,r.g as [number,number][])<3+m)return false
+    const n=L.riverN.project(x,z),s=L.riverS.project(x,z)
+    if(n.dist<60&&s.dist<60&&n.lat<m&&s.lat>-m)return false
+    for(const b of near)if(Math.abs(b.g[0][0]-x)<150&&Math.abs(b.g[0][1]-z)<150&&inside(x,z,b.g as [number,number][]))return false
+    return true
   }
 }
 
@@ -99,7 +116,7 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   // the row of old wooden houses on the north bank, between the river and the street, east to the arch
   const riverside=(x:number,z:number)=>{if(x<40||x>330)return false;const n=L.riverN.project(x,z);return n.lat>0&&n.lat<22&&n.dist<40}
   world.add(buildTown(pb,ground,skip,{radius:2600,keep,riverside}))
-  world.add(buildGreen(L,ground))
+  world.add(buildGreen(L,ground,treeClear(osm,L,pb)))
   world.add(buildRoads(osm,L,ground,(x,z)=>ground.hole!(x,z)))
   record(false)
   await step('town')

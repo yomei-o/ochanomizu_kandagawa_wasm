@@ -7,10 +7,11 @@ import type { Lines } from './osm'
 import type { Ground } from './ground'
 import { MARU } from './canyon'
 
+export const greenStats:{kept:number,dropped:number,trees:[number,number][]}={kept:0,dropped:0,trees:[]}
 type Tree={x:z,z:number,h:number,w:number,tone:'green'|'autumn'|'dark'}
 type z=number
 
-export function buildGreen(L:Lines,ground:Ground){
+export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:number)=>boolean=()=>true){
   const r=random(91)
   const trees:Tree[]=[]
   // the road along the north bank (外堀通り): zelkova and ginkgo, some turning
@@ -19,6 +20,10 @@ export function buildGreen(L:Lines,ground:Ground){
     const a=road.at(s)
     trees.push({x:a.x,z:a.z,h:6+r()*4,w:2.2+r()*1.6,tone:r()<.35?'autumn':'green'})
   }
+  // Sotobori-dori's north sidewalk: a row of street trees (the south side is the gorge's fence)
+  {const sw=L.sotobori.offset(7.5+2.3,2)
+   for(let s=sw.project(-10,-40).s;s<sw.len;s+=12+r()*6){const a=sw.at(s);if(a.x>330)break
+     trees.push({x:a.x,z:a.z,h:6+r()*3,w:2+r()*1.4,tone:r()<.3?'autumn':'green'})}}
   // the slope between the Marunouchi tracks and the road: shrubs and small trees
   const slope=L.maruB.offset(7,2)
   for(let s=slope.project(40,-14).s;s<slope.project(75,25).s;s+=9+r()*8){
@@ -27,6 +32,11 @@ export function buildGreen(L:Lines,ground:Ground){
   }
   // a few trees at the station's east end and on the south street
   for(const [x,z] of [[-30,62],[-18,66],[40,70],[70,78],[100,92]])trees.push({x,z,h:7+r()*4,w:3+r()*2,tone:'green'})
+  // only where a tree can stand: off the carriageways, the tracks, the river and the buildings
+  // (the crown's trunk clear by a metre; world/build.ts treeClear)
+  const n0=trees.length
+  for(let i=trees.length-1;i>=0;i--)if(!clear(trees[i].x,trees[i].z,1))trees.splice(i,1)
+  greenStats.kept=trees.length;greenStats.dropped=n0-trees.length;greenStats.trees=trees.map(t=>[t.x,t.z])
   const out:T.BufferGeometry[][]=[[],[],[],[]]
   const outA:T.BufferGeometry[][]=[[],[],[],[]]
   const trunks:T.BufferGeometry[]=[]
