@@ -45,7 +45,8 @@ function readPixels(tex:T.Texture):Pixels|null{
   if(img.getContext){
     // A canvas. Shrink large ones with the 2D context's own filtering.
     let s=1
-    while(Math.max(w*s,h*s)>MAX_TEX)s/=2
+    const lim=Math.max(MAX_TEX,tex.userData?.maxTex??0)   // a texture may ask for more (the trains' sides)
+    while(Math.max(w*s,h*s)>lim)s/=2
     const tw=Math.max(1,Math.round(w*s)),th=Math.max(1,Math.round(h*s))
     let c=img
     if(s<1){
