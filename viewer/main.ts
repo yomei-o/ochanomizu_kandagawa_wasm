@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { loadWorld, PHOTO_VIEW } from '../world/build'
@@ -92,7 +93,7 @@ async function main(){
   const sky=skyTexture(skyB)
   scene.environment=sky;scene.environmentIntensity=1
   // overcast: a faint, high sun from the south-west through the cloud (clear: low, bright)
-  const sunDir=SKY==='clear'?new T.Vector3(-.55,.42,.72).normalize():new T.Vector3(-.45,.75,.48).normalize()
+  const sunDir=SKY==="clear"?new T.Vector3(-.875,.38,.284).normalize():new T.Vector3(-.45,.75,.48).normalize()
   // the panorama's columns start at the sun's azimuth (u = .5 there): turn the environment to match
   scene.environmentRotation.set(0,Math.atan2(sunDir.z,sunDir.x),0)
   const skyDome=await cloudSky(sky,sunDir,SKY,SKY==='clear'?1.35:.62,SKY==='clear'?1.4:1.3)
@@ -184,6 +185,13 @@ async function main(){
   gtao.blendIntensity=.9
   if(params.get('ao')!=='0')composer.addPass(gtao)
   composer.addPass(new OutputPass())
+  // the grade of the WASM page (src/render.cpp): warm light, a gentle S-curve, a soft vignette
+  composer.addPass(new ShaderPass({
+    uniforms:{tDiffuse:{value:null},warm:{value:SKY==='clear'?new T.Vector3(1.035,1,.95):new T.Vector3(1,1,1)},curve:{value:SKY==='clear'?.35:.15}},
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform sampler2D tDiffuse;uniform vec3 warm;uniform float curve;varying vec2 vUv;
+      void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 v=clamp(c.rgb*warm,0.,1.);v+=(v*v*(3.-2.*v)-v)*curve;
+        vec2 d=vUv-.5;v*=1.-.35*dot(d,d);gl_FragColor=vec4(v,c.a);}`}))
   composer.addPass(new SMAAPass())
   addEventListener('resize',()=>{
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()

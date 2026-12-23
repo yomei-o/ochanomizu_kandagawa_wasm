@@ -202,6 +202,7 @@ int addMaterial(Scene& s,const float f[10],const int maps[3],uint32_t flags,cons
   m.cleared=jsonTrue(info,"cleared");
   m.water=jsonTrue(info,"water");
   {size_t a=info.find("\"weather\":");if(a!=std::string::npos)m.weatherAmt=(float)atof(info.c_str()+a+10);}
+  {size_t a=info.find("\"gain\":");if(a!=std::string::npos)m.gain=(float)atof(info.c_str()+a+7);}
   s.materials.push_back(m);
   return (int)s.materials.size()-1;
 }
@@ -362,12 +363,15 @@ Vec3 GIGrid::sample(Vec3 p,Vec3 n,float dx,float dz,float& inside) const {
 static void setupEra(Era& e) {
   if(e.name=="clear"){
     // A clear late-autumn afternoon: the sun low in the south-west behind the right bank.
-    e.sun=normalize({-.55f,.42f,.72f});e.sunPower={9.5f,8.4f,6.9f};
-    e.fog={.62f,.68f,.78f};e.fogDensity=.00035f;e.exposure=1;e.skyGain=1.3f;
-    e.skyView=1.35f;e.skySat=1.4f;e.skyPolar=.4f;
+    // (the photo: the west faces lit, the sun low behind the photographer's right, ~250 deg, 22 deg up)
+    e.sun=normalize({-.875f,.38f,.284f});e.sunPower={9.5f,8.3f,6.6f};
+    // The look of the photo: warm light, neutral shades, a gentle S-curve (deep blacks, soft
+    // highlights), the darks not lifted blue, a light warm haze into the distance.
+    e.fog={.78f,.76f,.72f};e.fogDensity=.0007f;e.exposure=1;e.skyGain=1.3f;
+    e.skyView=1.25f;e.skySat=1.7f;e.skyPolar=.55f;
     e.groundAlbedo=.2f;e.glow={.14f,.12f,.1f};e.hazeDist=3000;e.bloom=.08f;e.sat=.95f;e.contrast=1.f;
-    e.agx=true;e.autoExposure=true;e.aeBias=.3f;
-    e.shadowTint={.96f,.99f,1.04f};e.lightTint={1.03f,1.f,.97f};
+    e.agx=true;e.autoExposure=true;e.aeBias=.15f;
+    e.shadowTint={1.f,1.f,1.02f};e.lightTint={1.07f,1.f,.9f};e.scurve=.35f;e.lift=.25f;
   }else{
     // Overcast (both reference photos): a bright, even sky, the sun a faint glow through the
     // cloud in the south-west; soft light from above, no hard shadows.
@@ -377,6 +381,18 @@ static void setupEra(Era& e) {
     e.groundAlbedo=.18f;e.glow={.05f,.05f,.055f};e.hazeDist=2500;e.bloom=.05f;e.sat=1.08f;e.contrast=1.1f;
     e.agx=true;e.autoExposure=true;e.aeBias=-.15f;
     e.shadowTint={.98f,.99f,1.02f};e.lightTint={1.01f,1.f,.99f};
+  }
+  // Tuning aid (native tools): TP_ERA="key=v[,v,v];..." overrides the look.
+  if(const char* ov=getenv("TP_ERA")){
+    std::string all=ov;size_t p=0;
+    while(p<all.size()){size_t q=all.find(';',p);if(q==std::string::npos)q=all.size();std::string kv=all.substr(p,q-p);p=q+1;
+      size_t eq=kv.find('=');if(eq==std::string::npos)continue;std::string k=kv.substr(0,eq);float v[3]={0,0,0};
+      int n=sscanf(kv.c_str()+eq+1,"%f,%f,%f",&v[0],&v[1],&v[2]);Vec3 V{v[0],n>1?v[1]:v[0],n>2?v[2]:v[0]};
+      if(k=="sun")e.sun=normalize(V);else if(k=="sunPower")e.sunPower=V;else if(k=="fog")e.fog=V;else if(k=="fogDensity")e.fogDensity=v[0];
+      else if(k=="aeBias")e.aeBias=v[0];else if(k=="sat")e.sat=v[0];else if(k=="contrast")e.contrast=v[0];else if(k=="scurve")e.scurve=v[0];
+      else if(k=="lift")e.lift=v[0];else if(k=="lightTint")e.lightTint=V;else if(k=="shadowTint")e.shadowTint=V;else if(k=="skyView")e.skyView=v[0];
+      else if(k=="skySat")e.skySat=v[0];else if(k=="skyGain")e.skyGain=v[0];else if(k=="glow")e.glow=V;else if(k=="hazeDist")e.hazeDist=v[0];
+      else if(k=="bloom")e.bloom=v[0];else if(k=="skyPolar")e.skyPolar=v[0];else if(k=="groundAlbedo")e.groundAlbedo=v[0];}
   }
 }
 
@@ -720,6 +736,7 @@ void finishScene(Scene& s) {
           if(dbl)ndl=std::fabs(ndl)*(ndl>0?1:.55f);
           ndl=std::max(0.f,ndl);
           dir=e.sunPower*diffuse*(ndl/3.14159265f);
+          if(mat.gain!=1){amb=amb*mat.gain;dir=dir*mat.gain;}
         }
         v.amb[0]=fix(amb.x);v.amb[1]=fix(amb.y);v.amb[2]=fix(amb.z);
         v.dir[0]=fix(dir.x);v.dir[1]=fix(dir.y);v.dir[2]=fix(dir.z);

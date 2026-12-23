@@ -143,6 +143,7 @@ export function ivyMat(tone:number,seed=3){
     }
   },{rough:.8})
   m.alphaTest=.5;m.side=T.DoubleSide;m.userData.organic=true
+  m.userData.gain=2.4   // the ivy mat glows with the light through and between its leaves (the photo)
   m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
   ivyMats.set(key,m)
   return m
@@ -337,7 +338,8 @@ export function buildCanyon(L:Lines,B:Banks){
     mergeInto(g,wallS,list)
   }
   // Ivy: dense on the south (station) bank, patchy on the north.
-  const tones=[0x3a5621,0x557a2a,0x86aa3c,0xb0b44c]
+  // (the photo: yellow-green and olive, a few leaves turning; the shade on the wall is blue sky)
+  const tones=[0x6a7428,0x8ea436,0xbccc48,0xd0b852]
   const iv:T.BufferGeometry[][]=[[],[],[],[]]
   const fS=faceOf(L.riverS,-1,B.south,1.6),fN=faceOf(L.riverN,1,B.north,.9)
   ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45})

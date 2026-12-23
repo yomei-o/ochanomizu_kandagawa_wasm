@@ -99,6 +99,13 @@ export function processPhoto(src:CanvasImageSource&{width:number,height:number},
         const blk=hsh(Math.floor(x/3),Math.floor(z/3)),v=.95+.1*hsh(i,j)
         const pl=(.2+.035*blk)*v
         r=pl*1.02*.8+r*.2;gg=pl*.8+gg*.2;b=pl*.94*.8+b*.2
+      }else if(half<1000&&(()=>{const x=-half+(i+.5)*2*half/W,z=-half+(j+.5)*2*half/H;if(x<-10||x>120||z<-50||z>35)return false;const h=g.height(x,z);return h>4.5&&h<12})()){
+        // the left bank's slope down to the Marunouchi Line (the photo): not a lawn but a stepped
+        // concrete slope and leaf litter under the trees, clumps of dark shrubs
+        const x=-half+(i+.5)*2*half/W,z=-half+(j+.5)*2*half/H
+        const v=.85+.3*hsh(i,j),bush=vn(x*.35,z*.35)
+        if(bush>.5){r=.034*v;gg=.058*v;b=.022*v}
+        else{const st=(Math.floor((g.height(x,z))*2.5)%2)?1:.86;r=.13*st*v;gg=.118*st*v;b=.098*st*v}
       }else if(half<1000){
         // planting: shrubs and lawn read green, not the grey-teal of the photo's shade
         const v=.8+.4*hsh(i,j)

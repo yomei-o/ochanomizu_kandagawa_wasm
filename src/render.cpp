@@ -1223,9 +1223,10 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           if(k<=0)continue;
           int mx=std::clamp(x+f.waterOff[i*2],0,W-1),my=std::clamp(y+f.waterOff[i*2+1],lo,hi-1);
           size_t j=(size_t)my*W+mx;
-          // the reflected scene, dimmed by the water's tint (0x9aa3a0, linear)
+          // the reflected scene, dimmed by the water's tint: a murky olive river, so the
+          // reflected blue sky comes back grey-green as in the photo
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
-          o[0]+=m[0]*k*.323f;o[1]+=m[1]*k*.366f;o[2]+=m[2]*k*.352f;
+          o[0]+=m[0]*k*.37f;o[1]+=m[1]*k*.35f;o[2]+=m[2]*k*.2f;
         }
       });
     }
@@ -1451,8 +1452,9 @@ void tonemap(const Scene& s,int ei,Frame& f) {
     const float lift[3]={.0015f+.006f*ab,.006f+.012f*ab,.012f+.013f*ab};
     uint32_t px=0xff000000u;
     for(int k=0;k<3;k++){
-      float v=std::max(0.f,o[k]+lift[k]*dark);
+      float v=std::max(0.f,o[k]+lift[k]*dark*E.lift);
       v=v<=.0031308f?v*12.92f:1.055f*std::pow(v,1/2.4f)-.055f;
+      if(E.scurve>0){float u=std::clamp(v,0.f,1.f);v+=(u*u*(3-2*u)-u)*E.scurve;}
       // Fine film grain (also hides banding in the sky).
       unsigned hsh=(unsigned)i*747796405u+seed+k*2891336453u;hsh^=hsh>>15;hsh*=2246822519u;hsh^=hsh>>13;
       v+=((hsh&1023)/1023.f-.5f)*(2.2f/255);

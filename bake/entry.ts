@@ -20,7 +20,8 @@ export async function bake(out:string) {
   const t0=Date.now()
   const log=(s:string)=>console.log(((Date.now()-t0)/1000).toFixed(1)+'s',s)
   const {world,models,timetable,walkways,obstacles}=await loadWorld(io,log)
-  const eras:Record<string,any>={day:world}
+  // SKY=clear: the clear-sky era (the page's default), else the overcast 'day'
+  const eras:Record<string,any>={[process.env.SKY==='clear'?'clear':'day']:world}
   for(const m of models)eras['car:'+m.name]=m.group
   const sink=new FileSink()
   await walkScene(eras,{obstacles,walkways,layout:wasmLayout()},sink)

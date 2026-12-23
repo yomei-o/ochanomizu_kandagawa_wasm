@@ -66,6 +66,7 @@ struct Material {
   bool canopy=false;   // aerial photo: forest pixels get tree crowns (render.cpp canopyShade)
   bool cleared=false;  // walked and ploughed (platforms, forecourt): only patches of snow and slush
   float weatherAmt=1;  // how much per-pixel grime (userData.weather)
+  float gain=1;        // light on the surface scaled (userData.gain): leaves that glow with light let through
   bool water=false;    // the river: a mirror (reflection pass) over a dark body
   bool cutout() const { return alphaTest>0; }
   bool blend() const { return (flags&M_TRANSPARENT)!=0; }
@@ -149,6 +150,8 @@ struct Era {
   Vec3 glow{0,0,0};         // in-scattered sunlight at full haze, looking at the sun
   float hazeDist=900;       // metres for the haze to reach 63 %
   float bloom=.1f,sat=1.1f,contrast=1.05f;
+  float scurve=0;           // S-curve on the display values (0 = none): deeper blacks, softer highlights
+  float lift=1;             // scales the cool lift of the darks
   Vec3 shadowTint{.94f,.98f,1.06f},lightTint{1.05f,1.f,.93f};
   Vec3 indoor{0,0,0};       // room lights, added to indoor materials
   bool lampsOn=false;
