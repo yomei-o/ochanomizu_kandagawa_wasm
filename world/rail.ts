@@ -44,7 +44,7 @@ const M=()=>({
   girder:(()=>{const m=canvasMat(256,256,(c,w,h)=>{c.fillStyle='#f3f2ee';c.fillRect(0,0,w,h)
     const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(255,255,255,.05)');g.addColorStop(1,'rgba(90,86,80,.06)');c.fillStyle=g;c.fillRect(0,0,w,h)
     paintPatina(c,w,h,{stains:.06,streaks:.08,rust:0,seed:71})
-    c.fillStyle='rgba(60,55,50,.16)';c.fillRect(0,0,1.5,h);c.fillStyle='rgba(255,255,255,.25)';c.fillRect(2,0,1,h)},{repeat:true,rough:.55});m.userData.weather=.08;return m})(),
+    c.fillStyle='rgba(60,55,50,.16)';c.fillRect(0,0,1.5,h);c.fillStyle='rgba(255,255,255,.25)';c.fillRect(2,0,1,h)},{repeat:true,rough:.3});m.userData.weather=.08;m.userData.gain=1.7;return m})(),
   green:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#3e7a55';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:.8,streaks:.8,seed:13})},{repeat:true,rough:.6,metal:.2}),
   blue:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#4f6b80';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:1.2,streaks:1,seed:19})},{repeat:true,rough:.65,metal:.2}),
   brick:canvasMat(256,256,(c,w,h)=>{
@@ -287,7 +287,10 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
     const sr=m0-14,r0=rail.project(mid.at(sr).x,mid.at(sr).z).s,r1=rail.project(mid.at(m1).x,mid.at(m1).z).s
     for(const h of [1.05,.55])put(acc,m.fence,sweep(rail,[[.025,h-.025],[.025,h+.025],[-.025,h+.025],[-.025,h-.025]] as P2[],y,{s0:r0,s1:r1,step:3,closed:true}))
     for(const a of along(rail,2.0,r0,r1))put(acc,m.fence,boxAt(.05,1.1,.05,a.x,MARU+.55-.4,a.z))
-    put(acc,m.concDark,sweep(rail,[[.25,-.4],[.25,0],[-.25,0],[-.25,-.4]] as P2[],()=>MARU-.35,{s0:r0,s1:r1,step:3}))
+    // the cable trough on the bank; over the river the girder's white coping takes its place
+    const rb=rail.project(mid.at(m0+.3).x,mid.at(m0+.3).z).s
+    put(acc,m.concDark,sweep(rail,[[.25,-.4],[.25,0],[-.25,0],[-.25,-.4]] as P2[],()=>MARU-.35,{s0:r0,s1:Math.min(r1,rb),step:3}))
+    put(acc,m.girder,sweep(rail,[[.16,-.1],[.16,.05],[-.16,.05],[-.16,-.1]] as P2[],()=>MARU+.12,{s0:Math.min(r1,rb),s1:r1,step:2}))
   }
   // the south portal: a concrete headwall in the revetment over the tunnel mouth
   {
