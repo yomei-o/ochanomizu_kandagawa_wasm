@@ -91,6 +91,12 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   await step('data')
   const ground=new Ground(parseDem(nearB),parseDem(farB))
   const L=lines(osm)
+  // smooth the town's ground, not the gorge, its banks and the wooded slope above the Marunouchi
+  ground.flatten((x,z)=>{
+    if(x<-250||x>800)return false
+    const n=L.riverN.project(x,z),s=L.riverS.project(x,z)
+    return (n.dist<28&&n.lat<26)||(s.dist<28&&s.lat>-26)||(n.lat<0&&s.lat>0&&n.dist<200)
+  })
   const B=banks(L,ground)
   L.sbY=sotoboriProfile(L,ground)
   ground.override=override(L)

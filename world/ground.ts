@@ -31,6 +31,23 @@ export class Ground {
     if(!(h===h))h=5
     return h
   }
+  // The 5 m DEM in town is lumpy (building edges filtered out, a metre up and down from cell to
+  // cell): streets and lots are smoothed (two passes of a 5x5 weighted mean, ~10 m), except
+  // where keep() says the real shape matters (the gorge and its banks).
+  flatten(keep:(x:number,z:number)=>boolean){
+    const d=this.near,n=d.n,R=2
+    const fixed=new Uint8Array(n*n)
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++)fixed[j*n+i]=keep(-d.half+i*d.spacing,-d.half+j*d.spacing)?1:0
+    for(let pass=0;pass<2;pass++){
+      const src=d.h.slice()
+      for(let j=R;j<n-R;j++)for(let i=R;i<n-R;i++){
+        if(fixed[j*n+i])continue
+        let a=0,c=0
+        for(let dj=-R;dj<=R;dj++)for(let di=-R;di<=R;di++){const k=(j+dj)*n+i+di;if(fixed[k])continue;const w=3-Math.max(Math.abs(di),Math.abs(dj));a+=src[k]*w;c+=w}
+        if(c)d.h[j*n+i]=a/c
+      }
+    }
+  }
   height(x:number,z:number){
     const h=this.raw(x,z)
     return this.override?this.override(x,z,h):h
