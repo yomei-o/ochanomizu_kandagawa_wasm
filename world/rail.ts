@@ -304,8 +304,9 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
    if(g2.attributes.normal.getY(0)<0){const P2=g2.attributes.position;for(let i=0;i<P2.count;i+=3){for(const c of [0,1,2]){const t=P2.getComponent(i+1,c);P2.setComponent(i+1,c,P2.getComponent(i+2,c));P2.setComponent(i+2,c,t)}const u=g2.attributes.uv;for(const c of [0,1]){const t=u.getComponent(i+1,c);u.setComponent(i+1,c,u.getComponent(i+2,c));u.setComponent(i+2,c,t)}}g2.computeVertexNormals()}
    put(acc,masonryMat(),g2)
    // the guard fence along the top: pale grey steel posts, rails and a mesh-like lower rail
-   const pale=mat(0xc8cac6,{rough:.5,metal:.3})
-   const meshM=canvasMat(64,64,(c,w,h)=>{c.clearRect(0,0,w,h);c.strokeStyle='rgba(150,154,150,1)';c.lineWidth=2.2
+   // (the photo: the posts weathered mid grey, the mesh a thin dark haze the bank shows through)
+   const pale=mat(0x9a9d99,{rough:.55,metal:.3})
+   const meshM=canvasMat(64,64,(c,w,h)=>{c.clearRect(0,0,w,h);c.strokeStyle='rgba(104,108,106,1)';c.lineWidth=1.3
      for(let i=-w;i<w*2;i+=11){c.beginPath();c.moveTo(i,0);c.lineTo(i+h,h);c.stroke();c.beginPath();c.moveTo(i,h);c.lineTo(i+h,0);c.stroke()}},{repeat:true})
    meshM.transparent=true;meshM.alphaTest=.3;meshM.side=T.DoubleSide
    const mp:number[]=[],mu:number[]=[];let u0=0

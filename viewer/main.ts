@@ -102,14 +102,14 @@ async function main(){
   const sunDir=SPRING?new T.Vector3(-.6,1,.5).normalize():SKY==="clear"?new T.Vector3(-.7,.4,.58).normalize():new T.Vector3(-.45,.75,.48).normalize()
   // the panorama's columns start at the sun's azimuth (u = .5 there): turn the environment to match
   scene.environmentRotation.set(0,Math.atan2(sunDir.z,sunDir.x),0)
-  const skyDome=await cloudSky(sky,sunDir,SKYN,SKY==='clear'?1.15:.62,SPRING?1.9:SKY==='clear'?2.2:1.3)
+  const skyDome=await cloudSky(sky,sunDir,SKYN,SPRING?.9:SKY==='clear'?1.15:.62,SPRING?3.2:SKY==='clear'?2.2:1.3)
   scene.add(skyDome)
   const sun=new T.DirectionalLight(0xfff2e0,SKY==='clear'?3.2:.6)
   sun.castShadow=true;sun.shadow.mapSize.set(4096,4096)
   const S=220;Object.assign(sun.shadow.camera,{left:-S,right:S,top:S,bottom:-S,near:1,far:1200})
   sun.shadow.bias=-.0004;sun.shadow.normalBias=.06;sun.shadow.radius=6
   scene.add(sun,sun.target)
-  scene.fog=SPRING?new T.FogExp2(0xc4cad4,.0006):new T.FogExp2(0xb8bcc4,.0006)   // spring: the haze (kasumi)
+  scene.fog=SPRING?new T.FogExp2(0xb4bccb,.00045):new T.FogExp2(0xb8bcc4,.0006)   // spring: the haze (kasumi)
   scene.add(world)
   if(params.get('gi')!=='0'){
     try{const gi=parseGI(await bin(`../data/gi_${SKY==='overcast'?(WSEASON==='spring'?'overcast_spring':'overcast'):SKYN}.bin`));console.log('gi materials',applyGI(world,gi,Number(params.get('gis')??.87)))}catch(e){console.warn('no gi',e)}

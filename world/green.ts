@@ -49,7 +49,7 @@ function petalMat(){
     for(let i=0;i<900;i++){
       // denser along the middle of the strip, thinning to its edges
       const x=r()*w,v=(r()+r()+r())/3,y=v*h,R=1.6+r()*1.6,sh=.82+r()*.3
-      c.fillStyle=`rgb(${Math.min(255,214*sh)|0},${Math.min(255,184*sh)|0},${Math.min(255,192*sh)|0})`
+      c.fillStyle=`rgb(${Math.min(255,206*sh)|0},${Math.min(255,158*sh)|0},${Math.min(255,172*sh)|0})`
       c.beginPath();c.ellipse(x,y,R,R*.6,r()*3.14,0,7);c.fill()
     }
   },{rough:.85})
@@ -77,13 +77,16 @@ function fallenPetals(g:T.Group,L:Lines,ground:Ground){
       strip(a.x+nx*o*sg,WATER+.02,a.z+nz*o*sg,a.dx*ca-a.dz*sa,a.dz*ca+a.dx*sa,.9+r()*1.8,.5+r()*.8)
     }
   }
-  // single petals and small clumps scattered over the water between
+  // small rafts drifting over the water between: clumps of a few overlapping patches
   {const N=L.riverN,S0=N.project(-40,-10).s,S1=N.project(260,140).s
-   for(let i=0;i<300;i++){
+   for(let i=0;i<70;i++){
      const s=Math.min(S0,S1)+r()*Math.abs(S1-S0),a=N.at(s),o=L.riverS.project(a.x,a.z).dist
-     const nx=a.dz,nz=-a.dx,sg=L.riverS.project(a.x+nx*3,a.z+nz*3).dist<o?1:-1,f=.1+r()*.8
-     const ang=r()*6.28
-     strip(a.x+nx*o*f*sg,WATER+.02,a.z+nz*o*f*sg,Math.cos(ang),Math.sin(ang),.3+r()*.5,.2+r()*.3)
+     const nx=a.dz,nz=-a.dx,sg=L.riverS.project(a.x+nx*3,a.z+nz*3).dist<o?1:-1,f=.15+r()*.7
+     const cx=a.x+nx*o*f*sg,cz=a.z+nz*o*f*sg,k=3+Math.floor(r()*4)
+     for(let j=0;j<k;j++){
+       const ang=r()*6.28
+       strip(cx+(r()-.5)*1.4,WATER+.02,cz+(r()-.5)*1.4,Math.cos(ang),Math.sin(ang),.5+r()*.8,.35+r()*.4)
+     }
    }}
   // the kerbs of Sotobori-dori and the street along the north bank
   for(const [P,off] of [[L.sotobori,7.3],[L.sotobori,-7.3],[L.riverN,17.4]] as const){
@@ -91,7 +94,9 @@ function fallenPetals(g:T.Group,L:Lines,ground:Ground){
     for(let s=0;s<K.len;s+=1.5){
       const a=K.at(s);if(a.x<-60||a.x>260||Math.abs(a.z)>200)continue
       if(r()<.3)continue
-      strip(a.x,ground.height(a.x,a.z)+.04,a.z,a.dx,a.dz,1.6,.25+r()*.2)
+      // on the carriageway's surface (world/roads.ts: Sotobori-dori over the Marunouchi deck at L.sbY)
+      const gy=P===L.sotobori&&L.sbY&&a.x>-15&&a.x<85?L.sbY(a.x,a.z):ground.height(a.x,a.z)
+      strip(a.x,gy+.09,a.z,a.dx,a.dz,1.6,.25+r()*.2)
     }
   }
   bunch(g,petalMat(),quads)
