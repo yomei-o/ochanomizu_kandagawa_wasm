@@ -12,7 +12,7 @@ function ringArea(r:[number,number][]){let s=0;for(let i=0;i<r.length-1;i++)s+=r
 const hash=(x:number,z:number,k=0)=>Math.abs(Math.sin(x*12.9898+z*78.233+k*37.719)*43758.5453)%1
 
 // Facade textures: one tile = 4 bays x 4 storeys (u: 4 bays, v: 4 storeys).
-type Kind='glass'|'office'|'flats'|'old'|'tile'
+type Kind='glass'|'office'|'flats'|'old'|'tile'|'wood'
 // Vertical sign boards: eight in a strip, coloured boards with abstract white marks (like
 // lettering seen from afar, never real names).
 function signMaterial(){
@@ -31,7 +31,27 @@ function signMaterial(){
     }
   }
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace
-  const m=new T.MeshStandardMaterial({map:t,roughness:.6,side:T.DoubleSide});m.userData.weather=.6
+  const m=new T.MeshStandardMaterial({map:t,roughness:.6,side:T.DoubleSide});m.userData.weather=.15
+  return m
+}
+
+// Street-level glass: lobbies and shop fronts, aluminium frames, lit inside.
+function lobbyMaterial(){
+  const c=document.createElement('canvas');c.width=256;c.height=128
+  const g=c.getContext('2d')!,r=random(303)
+  g.fillStyle='#c4c8cc';g.fillRect(0,0,256,128)
+  for(let b=0;b<4;b++){
+    const x=b*64
+    const gr=g.createLinearGradient(0,10,0,120);gr.addColorStop(0,'#5a5e60');gr.addColorStop(.5,'#8a8274');gr.addColorStop(1,'#4a4844')
+    g.fillStyle=gr;g.fillRect(x+3,10,58,112)
+    g.fillStyle='rgba(255,240,210,.55)';g.fillRect(x+3,10,58,6)
+    if(r()<.6){g.fillStyle=`rgba(${180+r()*60|0},${170+r()*50|0},${150+r()*40|0},.5)`;g.fillRect(x+8+r()*20,70+r()*20,20+r()*20,30)}
+    g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x+3,10,58*.4,112)
+  }
+  g.fillStyle='#d0d4d8';g.fillRect(0,0,256,10)   // the transom / fascia
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.anisotropy=8
+  const m=new T.MeshStandardMaterial({map:t,roughness:.25,metalness:.1,emissive:new T.Color(.22,.19,.15),emissiveMap:t})
+  m.name='lobby';m.userData.weather=0
   return m
 }
 
@@ -51,16 +71,45 @@ function facade(kind:Kind,seed:number){
       const x=b*W/8,y=f*sh,v=r()
       g.fillStyle=`rgb(${52+v*8|0},${63+v*8|0},${72+v*9|0})`
       g.fillRect(x+2,y+3,W/8-4,sh-6)
-      if(r()<.06){g.fillStyle='rgba(190,188,178,.35)';g.fillRect(x+2,y+3,W/8-4,(sh-6)*(.3+r()*.5))}
+      if(r()<.015){g.fillStyle='rgba(120,124,120,.25)';g.fillRect(x+2,y+3,W/8-4,(sh-6)*(.3+r()*.5))}
     }
     // the floor bands: opaque spandrel panels, matt and lighter than the glass
-    for(let f=0;f<4;f++){g.fillStyle='rgb(96,106,112)';g.fillRect(0,f*sh+sh-14,W,12)}
-    for(let b=0;b<=8;b++){g.fillStyle='rgba(120,128,134,.55)';g.fillRect(b*W/8-1.5,0,3,H)}
+    for(let f=0;f<4;f++){g.fillStyle='rgb(66,76,84)';g.fillRect(0,f*sh+sh-9,W,7)}   // slim spandrels
+    for(let b=0;b<=8;b++){g.fillStyle='rgba(150,158,164,.5)';g.fillRect(b*W/8-1,0,2,H)}   // thin aluminium mullions
+  }else if(kind==='wood'){
+    // old wooden houses: mortar or corrugated sheet over the frame, small aluminium sashes with
+    // frosted glass, a balcony door, a vent, rain marks under the sills; one tile is 4 storeys
+    const sheet=seed%3===0
+    g.fillStyle='#ddd6c8';g.fillRect(0,0,W,H)
+    if(sheet)for(let x=0;x<W;x+=6){g.fillStyle='rgba(0,0,0,.08)';g.fillRect(x,0,2,H);g.fillStyle='rgba(255,255,255,.08)';g.fillRect(x+3,0,1,H)}
+    else for(let i=0;i<2500;i++){g.fillStyle=`rgba(${r()<.5?'0,0,0':'255,255,255'},${r()*.06})`;g.fillRect(r()*W,r()*H,3,3)}
+    for(let f=0;f<4;f++){
+      const y=f*sh
+      for(let b=0;b<4;b++){
+        const x=b*W/4,kind2=r()
+        if(kind2<.35){   // a sliding window, frosted, with a grille
+          const ww=W/4*.6,wx=x+(W/4-ww)/2,wy=y+sh*.3,wh=sh*.35
+          g.fillStyle='#b4b6b4';g.fillRect(wx-3,wy-3,ww+6,wh+6)
+          g.fillStyle=r()<.5?'#c8ccc8':'#8e969c';g.fillRect(wx,wy,ww,wh)
+          g.fillStyle='#a2a4a2';g.fillRect(wx+ww/2-1.5,wy,3,wh)
+          for(let k=wx+6;k<wx+ww;k+=8){g.fillStyle='rgba(90,90,88,.5)';g.fillRect(k,wy,1.5,wh)}
+          const gr=g.createLinearGradient(0,wy+wh,0,wy+wh+50);gr.addColorStop(0,'rgba(60,56,50,.22)');gr.addColorStop(1,'rgba(60,56,50,0)');g.fillStyle=gr;g.fillRect(wx+r()*ww,wy+wh+4,3,50)
+        }else if(kind2<.6){   // a tall glazed door to a balcony
+          const ww=W/4*.7,wx=x+(W/4-ww)/2,wy=y+sh*.12,wh=sh*.72
+          g.fillStyle='#a8aaa8';g.fillRect(wx-3,wy-3,ww+6,wh+6)
+          g.fillStyle='#6e767c';g.fillRect(wx,wy,ww,wh)
+          if(r()<.6){g.fillStyle='rgba(225,220,205,.85)';g.fillRect(wx,wy,ww*.5,wh)}
+          g.fillStyle='#9a9c9a';g.fillRect(wx+ww/2-1.5,wy,3,wh)
+        }else if(kind2<.7){g.fillStyle='#8a8c8a';g.fillRect(x+W/8-8,y+sh*.3,16,16)}   // a vent
+      }
+      g.fillStyle='rgba(50,46,40,.18)';g.fillRect(0,y+sh-4,W,4)
+    }
+    paintPatina(g,W,H,{streaks:.35,stains:.22,cracks:sheet?0:.15,seed:seed+3})
   }else{
     const base=kind==='tile'?'#d8cfbe':kind==='old'?'#d2ccbf':kind==='flats'?'#e6e3dc':'#dcd9d2'
     g.fillStyle=base;g.fillRect(0,0,W,H)
     if(kind==='tile'||kind==='old')for(let y=0;y<H;y+=6){g.fillStyle='rgba(0,0,0,.05)';g.fillRect(0,y,W,1)}
-    for(let i=0;i<4000;i++){g.fillStyle=`rgba(${r()<.5?'0,0,0':'255,255,255'},${r()*.05})`;g.fillRect(r()*W,r()*H,2,2)}
+    for(let i=0;i<1500;i++){g.fillStyle=`rgba(${r()<.5?'0,0,0':'255,255,255'},${r()*.025})`;g.fillRect(r()*W,r()*H,2,2)}
     for(let f=0;f<4;f++){
       const y=f*sh
       if(kind==='flats'){
@@ -71,13 +120,21 @@ function facade(kind:Kind,seed:number){
           g.fillStyle='rgba(230,230,225,.8)';g.fillRect(x+W/8-2,y+12,4,sh-56)
           if(r()<.35){g.fillStyle='rgba(235,230,215,.85)';g.fillRect(x+14,y+12,(W/4-28)*.5,sh-56)}
           g.fillStyle='#d9d6ce';g.fillRect(x,y+6,6,sh-40)}
-        g.fillStyle='#f0eee8';g.fillRect(0,y+sh-36,W,32)
+        if(seed%2===0){
+          // glass balustrades: the recess shows through, pale and bluish, an aluminium top rail
+          g.fillStyle='rgba(176,192,204,.8)';g.fillRect(0,y+sh-36,W,32)
+          for(let b=0;b<8;b++){g.fillStyle='rgba(200,206,210,.9)';g.fillRect(b*W/8,y+sh-36,2,32)}
+          g.fillStyle='#d4d8dc';g.fillRect(0,y+sh-38,W,4)
+        }else{g.fillStyle='#f0eee8';g.fillRect(0,y+sh-36,W,32)}
         g.fillStyle='rgba(0,0,0,.18)';g.fillRect(0,y+sh-36,W,3);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,y+sh-4,W,4)
         for(let b=0;b<4;b++)if(r()<.5){g.fillStyle='#cfcdc6';g.fillRect(b*W/4+W/4-46,y+sh-58,34,22)}
       }else if(kind==='office'){
         // ribbon windows with mullions every 1.6 m, a spandrel band
         const wy=y+sh*.28,wh=sh*.5
-        g.fillStyle='#8c9196';g.fillRect(0,wy-3,W,wh+6)
+        g.fillStyle='#b8bdc2';g.fillRect(0,wy-3,W,wh+6)   // aluminium frames
+        // panel joints in the spandrels (metal or precast panels, 1.6 m)
+        for(let b=0;b<16;b++){g.fillStyle='rgba(0,0,0,.07)';g.fillRect(b*W/16,y,1.5,wy-y-3);g.fillRect(b*W/16,wy+wh+3,1.5,y+sh-wy-wh-3)}
+        g.fillStyle='rgba(0,0,0,.06)';g.fillRect(0,y+(wy-y)*.5,W,1.5)
         g.fillStyle='rgba(20,22,24,.4)';g.fillRect(0,wy-3,W,8)
         for(let b=0;b<8;b++){g.fillStyle=glass();g.fillRect(b*W/8+3,wy+5,W/8-6,wh-5)
           if(r()<.3){g.fillStyle='rgba(235,232,222,.75)';g.fillRect(b*W/8+3,wy,W/8-6,wh*(.15+r()*.5))}}
@@ -96,30 +153,36 @@ function facade(kind:Kind,seed:number){
           g.fillStyle='rgba(255,255,255,.35)';g.fillRect(x-5,wy+wh+4,ww+10,4)
           if(r()<.3){g.fillStyle='rgba(235,230,215,.8)';g.fillRect(x,wy,ww,wh*(.2+r()*.5))}
           if(r()<.35){g.fillStyle='#c4c3bd';g.fillRect(x+ww+8,wy+wh*.55,30,20);g.fillStyle='#8a8985';g.fillRect(x+ww+10,wy+wh*.55+4,12,12)}
+          else if(r()<.25){   // an aluminium louvre over the AC recess
+            g.fillStyle='#c9ccce';g.fillRect(x+ww+8,wy+wh*.2,26,wh*.7)
+            for(let k=0;k<wh*.7;k+=5){g.fillStyle='rgba(60,62,64,.35)';g.fillRect(x+ww+8,wy+wh*.2+k,26,2)}}
           // rust run from the AC/railing
-          if(r()<.25){const gr=g.createLinearGradient(0,wy+wh,0,wy+wh+60);gr.addColorStop(0,'rgba(90,70,50,.25)');gr.addColorStop(1,'rgba(90,70,50,0)');g.fillStyle=gr;g.fillRect(x+r()*ww,wy+wh,3,60)}
+          // a thin rain line under the sill on the older ones (no rust: central Tokyo is kept up)
+          if(kind==='old'&&r()<.3){const gr=g.createLinearGradient(0,wy+wh,0,wy+wh+40);gr.addColorStop(0,'rgba(70,68,64,.12)');gr.addColorStop(1,'rgba(70,68,64,0)');g.fillStyle=gr;g.fillRect(x+r()*ww,wy+wh+8,2,40)}
         }
         g.fillStyle='rgba(60,55,50,.12)';g.fillRect(0,y+sh-5,W,5)
       }
     }
-    paintPatina(g,W,H,{streaks:kind==='old'?1.2:.6,stains:kind==='old'?.9:.4,cracks:.2,seed:seed+3})
+    paintPatina(g,W,H,{streaks:kind==='old'?.25:.08,stains:kind==='old'?.15:.04,cracks:0,seed:seed+3})
   }
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8
   return t
 }
 
 const TONES:Record<Kind,number[]>={
-  glass:[0xa8bcbc,0x8fb0b0,0xb0b6b8,0x98a8b8,0x8da0b8,0xa0b4b0],
-  office:[0xd2cfc6,0xb9b6ae,0xa9a59b,0xc8c0b0,0x9c9a95,0xdad6cc,0xa8b0b8,0xbfc6c8],
-  flats:[0xe0dcd2,0xcfc9bc,0xbdb8ad,0xd8cfbf,0xa4b0c0,0xc8b8a8,0xb8c4cc,0xe0d0c0],
-  old:[0xc4bba8,0xb0a896,0x9f9a8e,0xc9c2b2,0x8f8a80,0xb9ad98,0xa8b4bc,0xc0a890,0x9aa4a8],
-  tile:[0xc9bda8,0xb7a58a,0xa8a092,0xd6cdbd,0x8e877b,0xa88c78,0x9c7a64,0xc8b4a0],
+  glass:[0x5f8484,0x9cb4b8,0xc0ccd4,0x7a96a8,0x8aa0b8,0x4f7474,0xb8c4cc,0x688a90],
+  // clean panels and tiles: whites, light greys, warm beige, a pale blue
+  office:[0xeceae4,0xdcdcd8,0xcfd2d4,0xe4ddd0,0xc4c8cc,0xf0eee8,0xc8d2dc,0xd8dcde],
+  flats:[0xf2f0ea,0xe6e2d8,0xdcd8ce,0xeee4d4,0xc8d4e2,0xe2d6c8,0xd4dde4,0xf0e6d6],
+  old:[0xe0d8c8,0xd0c8b8,0xc8c4bc,0xe4dccc,0xbcb8b0,0xd8ccb8,0xc8d0d6,0xdcc8b0,0xc4ccd0],
+  wood:[0xe0d8c8,0xd0c8bc,0xece6da,0xb4a898,0xc4beb4,0xa89480,0xdcd0bc,0xbcb0a0],
+  tile:[0xe2d8c6,0xd4c4aa,0xccc6bc,0xece4d6,0xb8b2a8,0xc8ae98,0xbea08a,0xe0d0bc],
 }
 
-export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean}){
+export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean,riverside?:(x:number,z:number)=>boolean}){
   const geos:Record<string,T.BufferGeometry[]>={}
-  for(const k of ['glass','office','flats','old','tile'])for(let v=0;v<3;v++)geos[k+v]=[]
-  const signs:T.BufferGeometry[]=[]
+  for(const k of ['glass','office','flats','old','tile','wood'])for(let v=0;v<3;v++)geos[k+v]=[]
+  const signs:T.BufferGeometry[]=[],lobbies:T.BufferGeometry[]=[],woodRoofs:T.BufferGeometry[]=[]
   const roofs:T.BufferGeometry[]=[],clutter:T.BufferGeometry[]=[]
   // parts replace their outline
   const parts=list.filter(b=>b.part)
@@ -155,15 +218,20 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const minH=b.mh??(b.ml?b.ml*3.35:0)
     if(h-minH<1)continue
     // curtain walls are the towers; the mid-rises are tiled, painted or panelled with windows and balconies
-    const kind:Kind=h>85?'glass':h>55?(hr<.6?'glass':'office'):h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
+    // the row on the north bank between the river and the street: old wooden houses and shops
+    const wood=!!o.riverside?.(cx,cz)&&h<16&&area<260
+    if(wood)h=Math.min(10,Math.max(6,h))
+    // the towers and the big modern blocks are glass curtain walls
+    const kind:Kind=wood?'wood':h>55||(h>35&&area>1500)?'glass':h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
     let pts=ring.slice(0,-1)
     if(ringArea(ring)<0)pts=[...pts].reverse()
     const variant=Math.floor(hash(hx,hz,8)*3)
     const storey=(kind==='glass'?3.9:kind==='office'?3.8:3.1)*(kind==='glass'?1:.95+.12*hash(hx,hz,6))
     const bay=(kind==='glass'?1.6:kind==='office'?3.2:kind==='flats'?3.4:2.6)*(kind==='glass'?1:.85+.35*hash(hx,hz,5))
     const tones=TONES[kind],tone=tones[Math.floor(hash(hx,hz,2)*tones.length)]
-    // age: most buildings decades old
-    col.setHex(tone).lerp(new T.Color(0x8a857b),.1+.35*hash(hx,hz,3))
+    // kept up: only a slight dulling on some
+    col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
+    if(kind==='wood')col.lerp(new T.Color(0x8a857b),.12+.2*hash(hx,hz,3))   // these are old
     const rc=new T.Color(kind==='glass'?0x55585a:0x77736c).multiplyScalar(.8+.3*hash(cx,cz,4))
     const top=y0+h,base=y0+minH-(minH>0?0:.5)
     // walls from base to top on the footprint pts (x,z), and the roof cap
@@ -179,7 +247,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         const along=Math.abs(nx)>Math.abs(nz)?p.getZ(i)*Math.sign(nx):-p.getX(i)*Math.sign(nz)
         uv.setXY(i,along/(bay*4),(p.getY(i)-y0-.8)/(storey*4))
       }
-      const ng=wg.toNonIndexed(),P=ng.attributes.position,N=ng.attributes.normal,U=ng.attributes.uv
+      const ng=wg.index?wg.toNonIndexed():wg,P=ng.attributes.position,N=ng.attributes.normal,U=ng.attributes.uv
       const wp:number[]=[],wn:number[]=[],wu:number[]=[],rp:number[]=[]
       for(let t=0;t<P.count;t+=3){
         const up=N.getY(t)
@@ -202,6 +270,35 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       extrude(pts,base,top-sb)
       extrude(pts.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]),top-sb,top)
     }else extrude(pts,base,top)
+    // the wooden houses: a pitched roof (gable or lean-to) of tile or sheet over the footprint's box
+    if(kind==='wood'){
+      let bi=0,bl=0;for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l>bl){bl=l;bi=i}}
+      const a0=pts[bi],a1=pts[(bi+1)%pts.length],ux=(a1[0]-a0[0])/bl,uz=(a1[1]-a0[1])/bl,vx=-uz,vz=ux
+      let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9
+      for(const p of pts){const u=(p[0]-cx)*ux+(p[1]-cz)*uz,v=(p[0]-cx)*vx+(p[1]-cz)*vz;u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
+      const ov=.35;u0-=ov;u1+=ov;v0-=ov;v1+=ov
+      const W2=(p:[number,number],y:number)=>[cx+ux*p[0]+vx*p[1],y,cz+uz*p[0]+vz*p[1]]
+      const shed=hash(hx,hz,60)<.3,rise=Math.min(2.2,(v1-v0)*(shed?.18:.3))
+      const pos:number[]=[]
+      const tri=(A:number[],B:number[],C:number[])=>{pos.push(...A,...B,...C,...A,...C,...B)}   // both sides
+      const e=top-.1
+      if(shed){
+        const p00=W2([u0,v0],e),p10=W2([u1,v0],e),p11=W2([u1,v1],e+rise),p01=W2([u0,v1],e+rise)
+        tri(p00,p10,p11);tri(p00,p11,p01)
+        tri(W2([u0,v0],e),W2([u0,v1],e),p01);tri(W2([u1,v0],e),p11,W2([u1,v1],e))
+        tri(W2([u0,v1],e),W2([u1,v1],e),p11);tri(W2([u0,v1],e),p11,p01)
+      }else{
+        const vm=(v0+v1)/2,r0=W2([u0,vm],e+rise),r1=W2([u1,vm],e+rise)
+        tri(W2([u0,v0],e),W2([u1,v0],e),r1);tri(W2([u0,v0],e),r1,r0)
+        tri(W2([u1,v1],e),W2([u0,v1],e),r0);tri(W2([u1,v1],e),r0,r1)
+        tri(W2([u0,v0],e),r0,W2([u0,v1],e));tri(W2([u1,v0],e),W2([u1,v1],e),r1)
+      }
+      const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(pos,3));rg.computeVertexNormals()
+      rg.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(pos.length/3*2),2))
+      const rcol=new T.Color([0x4a4c50,0x5e4a40,0x7d8084,0x5c6670,0x8e9294,0x3e4044,0x6e5e52,0x7a3a32][Math.floor(hash(hx,hz,61)*8)]).multiplyScalar(.85+.3*hash(hx,hz,62))
+      rg.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(pos.length).map((_,i)=>[rcol.r,rcol.g,rcol.b][i%3]),3))
+      woodRoofs.push(rg)
+    }
     // pipes down the face toward the gorge and, on some, an external steel stair
     if(d<380&&kind!=='glass'&&!b.part&&h<40&&area>40){
       let best=-1,bi=0
@@ -225,6 +322,16 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
           for(let k=1;k<=nst;k++){const yy=y0+k*3.1;cbox(2.4,.12,1.6,ex,yy,ez,col2);cbox(2.4,1.0,.06,ex+nx*.8,yy+.55,ez+nz*.8,col2)}
           for(const [u,v] of [[-1.15,-.75],[1.15,-.75],[-1.15,.75],[1.15,.75]])cbox(.1,h,.1,ex+tx*u+nx*v,y0+h/2,ez+tz*u+nz*v,col2)
         }
+      }
+    }
+    // street-level glass round mid-rises and towers near the view (not the small old ones)
+    if(d<500&&!b.part&&minH===0&&kind!=='old'&&kind!=='wood'&&area>80&&h>9){
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<2.5)continue
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
+        const hh=kind==='glass'?5.5:3.6,mx=(a[0]+c2[0])/2+nx*.08,mz=(a[1]+c2[1])/2+nz*.08
+        const pg=new T.PlaneGeometry(l,hh+.6);pg.rotateY(Math.atan2(nx,nz));pg.translate(mx,y0-.6+(hh+.6)/2,mz)
+        const uv=pg.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*l/(kind==='glass'?12:9),uv.getY(k))
+        lobbies.push(pg.toNonIndexed())
       }
     }
     // a vertical sign board on the corner facing the gorge (blank boards and abstract marks,
@@ -285,9 +392,9 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       }
     }
     // balconies with solid parapets and clutter on the flats facing the gorge
-    if(kind==='flats'&&d<360&&!b.part){
+    if((kind==='flats'||kind==='wood')&&d<360&&!b.part){
       let best=-1,bi=0
-      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<5)continue
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<(kind==='wood'?3:5))continue
         const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
       if(best>0){
         const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
@@ -295,6 +402,17 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         const nf=Math.floor((top-y0)/storey)
         for(let f=1;f<nf;f++){
           const yy=y0+.8+f*storey
+          if(kind==='wood'){
+            // a small steel balcony: deck, a thin railing, a laundry pole, an AC unit
+            if(hash(hx,hz+f,52)<.3)continue
+            const bl2=Math.min(l-.6,3.6)
+            cbox(bl2,.08,.8,mx+nx*.4,yy,mz+nz*.4,ry,0x8a8a84)
+            cbox(bl2,.05,.05,mx+nx*.8,yy+.95,mz+nz*.8,ry,0x9a9c98)
+            for(const u of [-bl2/2,0,bl2/2])cbox(.04,.95,.04,mx+tx*u+nx*.8,yy+.48,mz+tz*u+nz*.8,ry,0x9a9c98)
+            cbox(bl2*.9,.035,.035,mx+nx*.55,yy+1.75,mz+nz*.55,ry,0xc8c8c0)
+            if(hash(hx,hz+f,53)<.6)cbox(.75,.55,.28,mx+tx*(bl2/2-.5)+nx*.3,yy+.32,mz+tz*(bl2/2-.5)+nz*.3,ry,0xd4d2ca)
+            continue
+          }
           cbox(l-.4,.16,1.0,mx+nx*.5,yy,mz+nz*.5,ry,0xd8d6d0)
           cbox(l-.4,1.0,.1,mx+nx*1.0,yy+.55,mz+nz*1.0,ry,col.clone().lerp(new T.Color(0xf0eee8),.5))
           for(let u=-l/2+1;u<l/2-1;u+=bay){if(hash(hx+u,hz+f,51)<.35)cbox(.8,.55,.3,mx+tx*u+nx*.35,yy+.36,mz+tz*u+nz*.35,ry,0xd0cec6)}
@@ -311,15 +429,17 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       const mesh=new T.Mesh(g,m);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh)
     }
   }
-  const kinds:Kind[]=['glass','office','flats','old','tile']
+  const kinds:Kind[]=['glass','office','flats','old','tile','wood']
   kinds.forEach((k,i)=>{for(let v=0;v<3;v++){
     const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7+v*101),roughness:k==='glass'?.1:.85,metalness:k==='glass'?.1:0})
-    m.name='facade_'+k;m.userData.weather=.35
+    m.name='facade_'+k;m.userData.weather=k==='wood'?.45:k==='old'?.15:.06
     add(geos[k+v],m)
   }})
+  {const wm=new T.MeshStandardMaterial({vertexColors:true,roughness:.75,metalness:.15,side:T.DoubleSide});wm.userData.weather=.8;add(woodRoofs,wm)}
   add(signs,signMaterial())
-  add(roofs,new T.MeshStandardMaterial({vertexColors:true,roughness:.9}))
-  add(clutter,new T.MeshStandardMaterial({vertexColors:true,roughness:.7,metalness:.1}))
+  add(lobbies,lobbyMaterial())
+  {const rm=new T.MeshStandardMaterial({vertexColors:true,roughness:.9});rm.userData.weather=.3;add(roofs,rm)}
+  {const cm=new T.MeshStandardMaterial({vertexColors:true,roughness:.7,metalness:.1});cm.userData.weather=.15;add(clutter,cm)}
   console.log('town:',count,'buildings')
   return group
 }

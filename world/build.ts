@@ -81,7 +81,9 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   }
   // PLATEAU footprints with their measured heights (all of them), OSM where PLATEAU has none
   const pb=(plateau.buildings as {id:string,g:[number,number][],h:number}[]).map((b,i)=>({id:-1-i,key:b.id,g:b.g,h:b.h,lv:null,mh:null,ml:null,part:false,k:'yes'}))
-  world.add(buildTown(pb,ground,skip,{radius:2600,keep}))
+  // the row of old wooden houses on the north bank, between the river and the street, east to the arch
+  const riverside=(x:number,z:number)=>{if(x<40||x>330)return false;const n=L.riverN.project(x,z);return n.lat>0&&n.lat<22&&n.dist<40}
+  world.add(buildTown(pb,ground,skip,{radius:2600,keep,riverside}))
   world.add(buildGreen(L,ground))
   world.add(buildRoads(osm,L,ground,(x,z)=>ground.hole!(x,z)))
   record(false)

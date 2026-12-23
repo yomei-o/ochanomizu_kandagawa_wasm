@@ -352,7 +352,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
           // Only near-mirror surfaces: the vertex light already carries a rough sheen.
           float rw=std::clamp((.35f-c.rough)*4.f,0.f,1.f)*.8f;
           // curtain walls: the panes mirror the sky, the mullions and spandrels much less
-          if(c.glass)rw*=.75f*(1-std::clamp((r*.2126f+g*.7152f+b*.0722f)*6.f,0.f,.85f));
+          if(c.glass)rw=1;
           if(rw>0){
             Vec3 R=N*(2*NdV)-Vv;
             Vec3 env=c.era->sky.at(normalize(R),c.era->sun);
@@ -367,7 +367,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               float az=std::atan2(Rn.z,Rn.x),el=std::asin(std::clamp(Rn.y,-1.f,1.f));
               float seed=std::floor(P.x*.031f)*7.1f+std::floor(P.z*.029f)*3.7f;
               float u=az*5.f+seed;int k=(int)std::floor(u);
-              float hb=.03f+.2f*vhash(k,(int)seed)*vhash(k+11,3);
+              float hb=.06f+.34f*vhash(k,(int)seed)*(.4f+.6f*vhash(k+11,3));
               float edge=sstepR(-.02f,.02f,hb-el);
               if(edge>0){
                 // the reflected blocks: grey, darker low down, a soft gradient (no window grid)
@@ -378,7 +378,17 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               }
             }
             float fw=std::pow(1-NdV,5.f)*(1-c.rough)*(1-c.rough);
+            if(c.glass){
+              // Coated curtain-wall glass: a strong mirror (~0.25 face-on, Fresnel to 1) tinted by
+              // the glass, over a dim interior; the mullions and spandrels keep their paint.
+              float pane=1-std::clamp((r*.2126f+g*.7152f+b*.0722f)*6.f,0.f,.85f);
+              float mx=std::max(r,std::max(g,b))+1e-4f;
+              Vec3 tint{.25f+.75f*r/mx,.25f+.75f*g/mx,.25f+.75f*b/mx};
+              float kk=(.26f+.74f*std::pow(1-NdV,4.f))*pane;
+              cr=cr*(1-.6f*pane)+env.x*kk*tint.x;cg=cg*(1-.6f*pane)+env.y*kk*tint.y;cb=cb*(1-.6f*pane)+env.z*kk*tint.z;
+            }else{
             cr+=env.x*rw*(c.f0.x+(1-c.f0.x)*fw);cg+=env.y*rw*(c.f0.y+(1-c.f0.y)*fw);cb+=env.z*rw*(c.f0.z+(1-c.f0.z)*fw);
+            }
           }
           if(sh>0){
             const Vec3 L=c.era->sun;
