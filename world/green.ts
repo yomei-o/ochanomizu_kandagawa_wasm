@@ -24,9 +24,9 @@ function blossomMat(tone:number){
   m=canvasMat(128,128,(c,w,h)=>{
     const r=random(77)
     c.clearRect(0,0,w,h)
-    for(let k=0;k<16;k++){
+    for(let k=0;k<22;k++){
       const cx=14+r()*100,cy=14+r()*100
-      for(let i=0;i<9;i++){
+      for(let i=0;i<11;i++){
         const x=cx+(r()-.5)*22,y=cy+(r()-.5)*22,R=2.6+r()*2.2,sh=.8+r()*.35
         c.fillStyle=`rgb(${Math.min(255,col.r*sh)|0},${Math.min(255,col.g*sh)|0},${Math.min(255,col.b*sh)|0})`
         for(let p=0;p<5;p++){const a=p*1.2566+r()*.3;c.beginPath();c.arc(x+Math.cos(a)*R*.7,y+Math.sin(a)*R*.7,R*.62,0,7);c.fill()}
@@ -183,6 +183,43 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
       const keep=SPR?(t.tone==='autumn'?1.05:.8):t.tone==='autumn'?.6:1
       const nCard=Math.round(R*R*ch*5.5*keep)
       const sun=new T.Vector3(.45,.75,.48).normalize()
+      if(SPR&&t.tone==='autumn'){
+        // Cherry in bloom: the blossom hangs in soft rounded clumps along the limbs, not one even
+        // skin: each clump a ball of flower cards (its sunlit top white, its underside and the
+        // inside of the crown shadowed pink-grey), dark gaps between the clumps where the dark
+        // limbs and branches show through
+        const nClump=Math.round(11+R*1.8),per=Math.max(8,Math.round(nCard*1.5/nClump))
+        for(let j=0;j<nClump;j++){
+          const a=r()*6.283,u=-.35+r()*1.25,sb=Math.sqrt(Math.max(0,1-u*u)),rr=.62+r()*.3
+          const cdx=Math.cos(a)*sb*rr,cdy=Math.min(.95,u)*rr,cdz=Math.sin(a)*sb*rr
+          const CX=cx+cdx*R,CY=cy+cdy*ch*.55,CZ=cz+cdz*R,cr=R*(.28+r()*.14),crN=new T.Vector3(cdx,cdy*1.3+.15,cdz).normalize()
+          // the branch out to the clump: from the trunk top, a little kinked, thinning
+          {const y0=y+t.h*.42,mxp=cx+cdx*R*.5+(r()-.5)*.6,myp=y0+(CY-y0)*.55+(r()-.2)*.5,mzp=cz+cdz*R*.5+(r()-.5)*.6
+           for(const [ax,ay,az,bx,by,bz,ra,rb] of [[cx,y0,cz,mxp,myp,mzp,.1,.065],[mxp,myp,mzp,CX,CY-cr*.2,CZ,.065,.03]]){
+             const len=Math.hypot(bx-ax,by-ay,bz-az),br=new T.CylinderGeometry(rb,ra,len,5);br.translate(0,len/2,0)
+             br.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(bx-ax,by-ay,bz-az).normalize()));br.translate(ax,ay,az);trunks.push(br)}}
+          for(let k=0;k<per;k++){
+            const v=new T.Vector3(r()*2-1,r()*2-1,r()*2-1);if(v.lengthSq()>1||v.lengthSq()<1e-3){k--;continue}
+            v.normalize();const dep=Math.pow(r(),.3)
+            const X=CX+v.x*cr*dep,Y=CY+v.y*cr*.78*dep,Z=CZ+v.z*cr*dep
+            const nrm=v.clone().multiplyScalar(.65).add(crN.clone().multiplyScalar(.45)).add(new T.Vector3(0,.12,0)).normalize()
+            const lit=nrm.dot(sun)
+            // inside the clump or on its underside: dark; the crown's shaded side: mid; the top: white
+            // (by where the card sits on its clump, smoothly: top and sun side white, the lower half and
+            // the crown's far side shaded, so a clump reads as one soft ball, not salt and pepper)
+            const tone=v.y*.55+v.dot(sun)*.35+crN.dot(sun)*.35
+            const cls=dep<.4||tone<-.3?0:tone<.05?1:tone<.35?2:3
+            const sz=.38+r()*.28
+            for(const extra of [0,1.5708]){
+              const q=place(CARD,X,Y,Z,sz,sz,sz,r()*6.283+extra,(r()-.5)*1.4,(r()-.5)*1.4)
+              const na=q.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nrm.x,nrm.y,nrm.z)
+              tgt[cls].push(q)
+            }
+          }
+        }
+        trunks.push(place(tr,t.x,y+t.h*.3,t.z,1.3,t.h*.25,1.3))
+        continue
+      }
       for(let k=0;k<nCard;k++){
         // lumpy ellipsoid: radius modulated by a few lobes
         const a=r()*6.283,u=1-r()*1.75,sb=Math.sqrt(Math.max(0,1-u*u))
@@ -222,7 +259,7 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   const g=new T.Group()
   const SPR=SEASON==='spring'
   const greens=SPR?[0x2e4220,0x48622a,0x66843a,0x86a24c]:[0x24331c,0x3a4f2a,0x4f6636,0x67784a],autumns=[0x4a3626,0x6e4c30,0x8a6638,0x7a7046]
-  const blossom=[0xb48e9c,0xd6b4c0,0xeccfd8,0xf6e4ea]
+  const blossom=[0x93767e,0xc8a6b2,0xe8c8d4,0xf8e8ee]   // the clumps' shadowed insides darker than their lit tops
   out.forEach((l,i)=>bunch(g,leafMat(greens[i]),l))
   outA.forEach((l,i)=>bunch(g,SPR?blossomMat(blossom[i]):leafMat(autumns[i]),l))
   bunch(g,new T.MeshStandardMaterial({color:0x3b3128,roughness:.9}),trunks)
