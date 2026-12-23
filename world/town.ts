@@ -422,7 +422,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     }
     // a vertical sign board on the corner facing the gorge (blank boards and abstract marks,
     // no real names), on the older mid-rises near the view
-    if(d<480&&h<45&&kind!=='glass'&&!b.part&&hash(hx,hz,12)<.38){
+    if(d<480&&h<45&&kind!=='glass'&&!b.part&&hash(hx,hz,12)<(kind==='old'||kind==='tile'?.7:.45)){
       let best=-1,bi=0
       for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<4)continue
         const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
@@ -435,9 +435,24 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         signs.push(sg.toNonIndexed())
       }
     }
+    // a flat sign board on the wall high on the face toward the gorge (the photo's mid-rises
+    // carry their names up top: abstract marks here)
+    if(d<420&&h>10&&h<50&&kind!=='glass'&&kind!=='wood'&&!b.part&&hash(hx,hz,90)<.35){
+      let best=-1,bi=0
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],ex=c2[0]-a[0],ez=c2[1]-a[1],l=Math.hypot(ex,ez);if(l<6)continue
+        const nx=ez/l,nz=-ex/l,vx=10-a[0],vz=-8-a[1],dt=(nx*vx+nz*vz)/Math.hypot(vx,vz);if(dt>best){best=dt;bi=i}}
+      if(best>.3){
+        const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx
+        const bw=Math.min(l*.5,3+hash(hx,hz,91)*4),bh=1.1,t=l*(.3+.4*hash(hx,hz,92))
+        const sg=new T.PlaneGeometry(bw,bh);sg.rotateZ(Math.PI/2);sg.rotateY(Math.atan2(nx,nz));sg.translate(a[0]+tx*t+nx*.12,top-1.6,a[1]+tz*t+nz*.12)
+        const slot=Math.floor(hash(hx,hz,93)*8),uv=sg.attributes.uv
+        for(let i=0;i<uv.count;i++)uv.setXY(i,(slot+uv.getX(i))/8,uv.getY(i))
+        signs.push(sg.toNonIndexed())
+      }
+    }
     // roof clutter near the view: plant rooms, AC units, water tanks, a parapet rail
     if(d<700&&area>40&&!b.part){
-      const nb=Math.min(6,1+Math.floor(area/150))
+      const nb=Math.min(10,2+Math.floor(area/90))
       for(let k=0;k<nb;k++){
         const q=pts[Math.floor(hash(cx,cz,10+k)*pts.length)],t=.25+.5*hash(cx,cz,20+k)
         const x=cx+(q[0]-cx)*t,z=cz+(q[1]-cz)*t
@@ -472,7 +487,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         cyl(.85,1.5,x,top+1.2+.75,z,0xb8b6ae);for(const [u,v] of [[-.6,-.6],[.6,-.6],[-.6,.6],[.6,.6]])cbox(.1,1.2,.1,x+u,top+.6,z+v,0,0x6c6c68)
       }
       if(h>24&&hash(hx,hz,44)<.35){const x=cx+(hash(hx,hz,45)-.5)*3,z=cz+(hash(hx,hz,46)-.5)*3,ah=3+hash(hx,hz,47)*6;cyl(.05,ah,x,top+ah/2,z,0x8a8a86)}
-      if(kind!=='glass'&&d<600&&h<40&&hash(hx,hz,48)<.12){   // a rooftop billboard frame (blank panel)
+      if(kind!=='glass'&&d<600&&h<40&&hash(hx,hz,48)<.2){   // a rooftop billboard frame (blank panel)
         const ry=hash(hx,hz,49)*3;cbox(5.5,2.4,.15,cx,top+2.6,cz,ry,[0xe8e6e0,0xb83a2e,0x2a5a8a][Math.floor(hash(hx,hz,50)*3)])
         for(const u of [-2.2,0,2.2])cbox(.12,1.4,.12,cx+Math.cos(ry)*u,top+.7,cz-Math.sin(ry)*u,ry,0x5a5a56)
       }
