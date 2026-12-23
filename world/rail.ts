@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
-import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise, SB_EDGE } from './canyon'
+import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise, SB_EDGE, masonryMat } from './canyon'
 import { PLAT, WATER } from './frame'
 import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt, siding, worldUV } from '../scene/kit'
 
@@ -27,7 +27,7 @@ const yawOf=(dx:number,dz:number)=>Math.atan2(dx,dz)   // rotation about y that 
 
 // ---- materials
 const M=()=>({
-  ballast:mat(0x6f6458,{map:'ballast_light',rough:.95}),
+  ballast:mat(0xd2bea6,{map:'ballast_light',rough:.95}),   // rust-brown gravel (the map is mid grey: a near-white tint keeps the albedo ~.15)
   ballastDark:mat(0x4a423b,{map:'ballast',rough:.95}),
   sleeper:concrete('#6d6760',false),
   rail:mat(0x5d3a28,{rough:.8,metal:.3}),
@@ -215,9 +215,41 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   }
   // the strip between the north revetment's coping and the ballast: one even concrete apron
   // (the terrain's cells under it step along the gorge's outline)
-  {const N=L.riverN,s0=N.project(12,-30).s,s1=N.project(76,0).s
-   const sec:P2[]=[[6.5,MARU-.42],[2.8,MARU-.42],[.8,4.68],[-.1,4.68]]
-   put(acc,m.conc,sweep(N,sec,()=>0,{s0:Math.min(s0,s1),s1:Math.max(s0,s1),step:1.5,tile:3}))}
+  // ballast between the two tracks too (one bed, as in the photo), not the ground
+  {const s0=mid.project(A.at(a0).x,A.at(a0).z).s,s1=mid.project(A.at(a1).x,A.at(a1).z).s
+   put(acc,m.ballast,sweep(mid,[[3.2,-.44],[-3.2,-.44]] as P2[],()=>MARU,{s0:Math.min(s0,s1),s1:Math.max(s0,s1),step:2,tile:3}))}
+  // The photo: from the fence beside the river-side track a battered bank of dressed stone falls
+  // to the coping of the wall, its width the gap between the ballast and the river.
+  {const N=L.riverN,sa=N.project(12,-30).s,sb=N.project(76,0).s,s0=Math.min(sa,sb),s1=Math.max(sa,sb)
+   const pos:number[]=[],uv:number[]=[],tops:{x:number,z:number,y:number}[]=[]
+   const ring=(s:number)=>{const a=N.at(s),nx=a.dz,nz=-a.dx
+     const dA=Math.min(A.project(a.x,a.z).dist,B.project(a.x,a.z).dist)
+     const W=Math.max(1.2,Math.min(13,dA-2.2))
+     return [{x:a.x+nx*(W+.8),z:a.z+nz*(W+.8),y:MARU-.42},{x:a.x+nx*W,z:a.z+nz*W,y:MARU-.42},{x:a.x-nx*.05,z:a.z-nz*.05,y:4.64}]}
+   let prev=ring(s0),ps=s0
+   tops.push(prev[1])
+   for(let s=s0+1.5;s<=s1+1e-6;s+=1.5){const cur=ring(s)
+     for(let k=0;k<2;k++){const a0=prev[k],a1=prev[k+1],b0=cur[k],b1=cur[k+1]
+       const l0=Math.hypot(a1.x-a0.x,a1.y-a0.y,a1.z-a0.z)/3,v0=k?.27:0
+       pos.push(a0.x,a0.y,a0.z,b0.x,b0.y,b0.z,a1.x,a1.y,a1.z, a1.x,a1.y,a1.z,b0.x,b0.y,b0.z,b1.x,b1.y,b1.z)
+       uv.push(ps/3,v0,s/3,v0,ps/3,v0+l0, ps/3,v0+l0,s/3,v0,s/3,v0+l0)}
+     tops.push(cur[1]);prev=cur;ps=s}
+   const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(pos,3));g2.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g2.computeVertexNormals()
+   // the face should look up (toward the sky): flip if the winding came out downward
+   if(g2.attributes.normal.getY(0)<0){const P2=g2.attributes.position;for(let i=0;i<P2.count;i+=3){for(const c of [0,1,2]){const t=P2.getComponent(i+1,c);P2.setComponent(i+1,c,P2.getComponent(i+2,c));P2.setComponent(i+2,c,t)}const u=g2.attributes.uv;for(const c of [0,1]){const t=u.getComponent(i+1,c);u.setComponent(i+1,c,u.getComponent(i+2,c));u.setComponent(i+2,c,t)}}g2.computeVertexNormals()}
+   put(acc,masonryMat(),g2)
+   // the guard fence along the top: pale grey steel posts, rails and a mesh-like lower rail
+   const pale=mat(0xc8cac6,{rough:.5,metal:.3})
+   const meshM=canvasMat(64,64,(c,w,h)=>{c.clearRect(0,0,w,h);c.strokeStyle='rgba(150,154,150,1)';c.lineWidth=2.2
+     for(let i=-w;i<w*2;i+=11){c.beginPath();c.moveTo(i,0);c.lineTo(i+h,h);c.stroke();c.beginPath();c.moveTo(i,h);c.lineTo(i+h,0);c.stroke()}},{repeat:true})
+   meshM.transparent=true;meshM.alphaTest=.3;meshM.side=T.DoubleSide
+   const mp:number[]=[],mu:number[]=[];let u0=0
+   for(let i=0;i+1<tops.length;i++){const a=tops[i],b=tops[i+1],l=Math.hypot(b.x-a.x,b.z-a.z),ry=yawOf(b.x-a.x,b.z-a.z)
+     for(const h of [1.6,.12])put(acc,pale,boxAt(.05,.05,l+.02,(a.x+b.x)/2,a.y+h,(a.z+b.z)/2,ry))
+     put(acc,pale,boxAt(.07,1.62,.07,a.x,a.y+.81,a.z))
+     const y0=a.y+.15,y1=a.y+1.58,u1=u0+l/.45
+     mp.push(a.x,y0,a.z,b.x,y0,b.z,a.x,y1,a.z, a.x,y1,a.z,b.x,y0,b.z,b.x,y1,b.z);mu.push(u0,0,u1,0,u0,3.2, u0,3.2,u1,0,u1,3.2);u0=u1}
+   const mg=new T.BufferGeometry();mg.setAttribute('position',new T.Float32BufferAttribute(mp,3));mg.setAttribute('uv',new T.Float32BufferAttribute(mu,2));mg.computeVertexNormals();put(acc,meshM,mg)}
   // bridge: from the north to the south revetment, along the mid line
   let m0=-1,m1=-1
   for(let s=0;s<mid.len;s+=.5){const a=mid.at(s);if(onBridge(a.x,a.z)){if(m0<0)m0=s;m1=s}}
