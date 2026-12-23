@@ -139,6 +139,7 @@ struct Era {
   Vec3 sun,sunPower,fog;
   float fogDensity=.0006f,exposure=1.08f,grade=0;
   float groundAlbedo=.2f;
+  float skyHue=0;           // the sky keeps this much of its own hue through AgX (which whitens a bright blue)
   float skyGain=1;          // scales the sky's light on surfaces (not the sky itself)
   float skyView=1,skySat=1; // the sky as seen: brightness and colour of the backdrop
   float skyPolar=0;         // polariser: how much the blue 90 deg from the sun darkens

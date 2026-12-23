@@ -1652,6 +1652,12 @@ void tonemap(const Scene& s,int ei,Frame& f) {
       for(int k=0;k<3;k++)o[k]=c[k];
       agx(o);
       for(int k=0;k<3;k++)o[k]=srgbToLin(o[k]);
+      // the sky: AgX turns a bright blue low sky nearly white; keep part of its hue (the photo:
+      // pale cyan just over the roofs, not grey)
+      if(E.skyHue>0&&f.depth[i]<=0){
+        float li=c[0]*.2126f+c[1]*.7152f+c[2]*.0722f,lo=o[0]*.2126f+o[1]*.7152f+o[2]*.0722f;
+        if(li>1e-4f)for(int k=0;k<3;k++)o[k]=std::min(1.f,o[k]+(lo*c[k]/li-o[k])*E.skyHue);
+      }
     }else{
       float Y=c[0]*.24f+c[1]*.68f+c[2]*.08f;
       float t=std::clamp((Y-1)/3,0.f,1.f);t=t*t*(3-2*t)*.09f;
