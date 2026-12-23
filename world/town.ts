@@ -22,6 +22,9 @@ function clipRing(r:[number,number][],ox:number,oz:number,nx:number,nz:number){
   if(out.length<3)return null
   out.push(out[0]);return out
 }
+// Trees on roofs and terraces (the big tower's garden podium): world/green.ts plants them at the
+// given height, past its ground test.
+export const roofTrees:{x:number,z:number,y:number,h:number,w:number,tone:'green'|'autumn'|'dark'}[]=[]
 export type RiverAxis={tx:number,tz:number,nx:number,nz:number}   // along the river; away from it
 // The old riverside row: each footprint cut across the river into narrow lots (4.5-7.5 m
 // frontages, as the street really is), each lot its own height, colour and kind.
@@ -280,6 +283,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
   const geos:Record<string,T.BufferGeometry[]>={}
   for(const k of ['glass','wood',...FKINDS])for(let v=0;v<3;v++)geos[k+v]=[]
   const signs:T.BufferGeometry[]=[],lobbies:T.BufferGeometry[]=[],woodRoofs:T.BufferGeometry[]=[]
+  roofTrees.length=0
   const roofs:T.BufferGeometry[]=[],clutter:T.BufferGeometry[]=[]
   // parts replace their outline
   const parts=list.filter(b=>b.part)
@@ -369,7 +373,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const rc=new T.Color(kind==='glass'?0x55585a:0x77736c).multiplyScalar(.8+.3*hash(cx,cz,4))
     const top=y0+h,base=y0+minH-(minH>0?0:.5)
     // walls from base to top on the footprint pts (x,z), and the roof cap
-    const extrude=(pp0:[number,number][],b0:number,b1:number)=>{
+    const extrude=(pp0:[number,number][],b0:number,b1:number,kk:Kind=kind,cc:T.Color=col)=>{
       // Footprints overlap (PLATEAU and its parts, a building drawn twice): their walls lie in one
       // plane and fought for the pixel, flickering in a grid. Each building's walls come in by its
       // own 1-4 cm (from its position), so one always wins.
@@ -395,8 +399,8 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       }
       const W=new T.BufferGeometry()
       W.setAttribute('position',new T.Float32BufferAttribute(wp,3));W.setAttribute('normal',new T.Float32BufferAttribute(wn,3));W.setAttribute('uv',new T.Float32BufferAttribute(wu,2))
-      W.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(wp.length).map((_,i)=>[col.r,col.g,col.b][i%3]),3))
-      geos[kind+variant].push(W)
+      W.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(wp.length).map((_,i)=>[cc.r,cc.g,cc.b][i%3]),3))
+      geos[kk+variant].push(W)
       const R=new T.BufferGeometry();R.setAttribute('position',new T.Float32BufferAttribute(rp,3));R.computeVertexNormals()
       R.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(rp.length).map((_,i)=>[rc.r,rc.g,rc.b][i%3]),3))
       R.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(rp.length/3*2),2))
@@ -417,6 +421,36 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       extrude(pts,base,top-storey)
       if(cl)extrude(cl.slice(0,-1),top-storey,top)
     }else extrude(pts,base,top)
+    if(b.key==='13101-bldg-8611'&&!b.part){
+      // The photo: the big tower stands on a low podium whose north side steps down toward the
+      // tracks in two planted terraces (trees turning yellow and orange above, shrubs below,
+      // the tops just over the station's canopies), the tower's lit lobby floors behind them.
+      const A=[74.4,93.6],B=[154.3,121.1]
+      const ex=B[0]-A[0],ez=B[1]-A[1],Ln=Math.hypot(ex,ez),tx=ex/Ln,tz=ez/Ln,nx=tz,nz=-tx
+      const P=(u:number,v:number):[number,number]=>[A[0]+tx*u+nx*v,A[1]+tz*u+nz*v]
+      const ring=(q:[number,number][])=>ringArea([...q,q[0]])<0?[...q].reverse():q
+      const T1=20.4,T2=16.9,grey=new T.Color(0x6e6c68)
+      extrude(ring([P(1,-.5),P(Ln-1,-.5),P(Ln-2.5,9),P(2.5,9)]),base,T1,'band',grey)
+      extrude(ring([P(4,9),P(Ln-4,9),P(Ln-5,15.5),P(5.5,15.5)]),base,T2,'band',grey.clone().multiplyScalar(.9))
+      // the planters' parapets and the soil
+      const pbox=(w:number,hh:number,dd:number,u:number,v:number,y:number,hex:number)=>{
+        const bx=new T.BoxGeometry(w,hh,dd);bx.rotateY(Math.atan2(tx,tz)-Math.PI/2);const [x,z]=P(u,v);bx.translate(x,y,z)
+        bx.deleteAttribute('uv');bx.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*2),2))
+        const c3=new T.Color(hex);bx.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(bx.attributes.position.count*3).map((_,i)=>[c3.r,c3.g,c3.b][i%3]),3))
+        clutter.push(bx.toNonIndexed())}
+      pbox(Ln-5,.9,.35,Ln/2,8.8,T1+.45,0x9a9890);pbox(Ln-10,.9,.35,Ln/2,15.3,T2+.45,0x9a9890)
+      pbox(Ln-6,.5,7.5,Ln/2,4.6,T1+.25,0x4a4032);pbox(Ln-11,.5,5.5,Ln/2,12.2,T2+.25,0x4a4032)
+      // the lobby floors over the upper terrace: a band of bronze glass, the warm-lit rooms behind
+      extrude(ring([P(2,0),P(Ln-2,0),P(Ln-2,.35),P(2,.35)]),T1,T1+9.5,'glass',new T.Color(0x8a6440))
+      // the garden: trees on the upper terrace, shrubs and small trees on the lower
+      const rr=random(8611)
+      for(const row of [0,1])for(let u=4+row*1.7;u<Ln-4;u+=3+rr()*2.2){const v=row?6+rr()*2:1.5+rr()*2.5,[x,z]=P(u,v),k=rr()
+        roofTrees.push({x,z,y:T1+.4,h:4.5+rr()*4,w:1.9+rr()*1.4,tone:k<.45?'autumn':k<.85?'green':'dark'})}
+      for(let u=3.5;u<Ln-3.5;u+=1.8+rr()*1.4){const [x,z]=P(u,7.8+rr()*.8),k=rr()
+        roofTrees.push({x,z,y:T1+.3,h:1.3+rr()*1.2,w:1.4+rr()*1.1,tone:k<.35?'autumn':k<.75?'green':'dark'})}
+      for(const row of [0,1,2])for(let u=6+row*.9;u<Ln-5;u+=(row===1?3.5:1.7)+rr()*1.3){const v=row===0?10.3+rr():row===1?12+rr()*1.5:14.4+rr()*.8,[x,z]=P(u,v),k=rr(),tree=row===1&&rr()<.5
+        roofTrees.push({x,z,y:T2+.3,h:tree?4+rr()*2.5:1.1+rr()*1.4,w:tree?1.6+rr():1.3+rr()*1.2,tone:k<.4?'autumn':k<.8?'green':'dark'})}
+    }
     // the wooden houses: a pitched roof (gable or lean-to) of tile or sheet over the footprint's box
     if(kind==='wood'){
       let bi=0,bl=0;for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l>bl){bl=l;bi=i}}

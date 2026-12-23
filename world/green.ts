@@ -6,9 +6,10 @@ import { leafy, leafMat, random, at as place, bunch } from '../scene/kit'
 import type { Lines } from './osm'
 import type { Ground } from './ground'
 import { MARU } from './canyon'
+import { roofTrees } from './town'
 
 export const greenStats:{kept:number,dropped:number,trees:[number,number][]}={kept:0,dropped:0,trees:[]}
-type Tree={x:z,z:number,h:number,w:number,tone:'green'|'autumn'|'dark'}
+type Tree={x:z,z:number,h:number,w:number,tone:'green'|'autumn'|'dark',y?:number}
 type z=number
 
 export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:number)=>boolean=()=>true){
@@ -55,6 +56,7 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   // (the crown's trunk clear by a metre; world/build.ts treeClear)
   const n0=trees.length
   for(let i=trees.length-1;i>=0;i--)if(!clear(trees[i].x,trees[i].z,1))trees.splice(i,1)
+  trees.push(...roofTrees)
   greenStats.kept=trees.length;greenStats.dropped=n0-trees.length;greenStats.trees=trees.map(t=>[t.x,t.z])
   const out:T.BufferGeometry[][]=[[],[],[],[]]
   const outA:T.BufferGeometry[][]=[[],[],[],[]]
@@ -62,7 +64,7 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   const tr=new T.CylinderGeometry(.09,.16,1,6);tr.translate(0,.5,0)
   const CARD=new T.PlaneGeometry(1,1);CARD.userData.keepUV=true
   for(const t of trees){
-    const y=t.x>-12&&t.x<82&&t.h<7?MARU-.4+Math.max(0,ground.height(t.x,t.z)-MARU)*.5:ground.height(t.x,t.z)
+    const y=t.y!==undefined?t.y:t.x>-12&&t.x<82&&t.h<7?MARU-.4+Math.max(0,ground.height(t.x,t.z)-MARU)*.5:ground.height(t.x,t.z)
     trunks.push(place(tr,t.x,y,t.z,1.6,t.h*.55,1.6))
     const tgt=t.tone==='autumn'?outA:out
     if(t.h>=5){
