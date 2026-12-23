@@ -926,6 +926,14 @@ void drawBand(const View& V,Frame& f,int y0,int y1,DrawStats& st,long long* coun
         }
         float l=v.x*.2126f+v.y*.7152f+v.z*.0722f;
         v=(Vec3(l,l,l)+(v-Vec3(l,l,l))*e.skySat)*e.skyView;
+        if(e.horizonHaze>0){
+          // the low sky milky and bright (the photo: pale cyan-white just over the roofs)
+          float ny=1-2*(y+.5f)/H,nx=2*(x+.5f)/W-1;
+          Vec3 ray=normalize(V.right*(nx/V.fx)+V.up*(ny/V.fy)-V.back);
+          float wv=e.horizonHaze*std::exp(-std::max(ray.y,0.f)*9.f);
+          float l2=v.x*.2126f+v.y*.7152f+v.z*.0722f;
+          v=v+(e.horizonTint*l2-v)*wv;
+        }
         float* o=&f.color[i*3];
         o[0]=v.x;o[1]=v.y;o[2]=v.z;
       }

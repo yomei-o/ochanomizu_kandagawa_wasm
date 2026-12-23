@@ -153,6 +153,8 @@ struct Era {
   // The look: sunlit haze toward the sun, bloom, and a colour grade.
   Vec3 glow{0,0,0};         // in-scattered sunlight at full haze, looking at the sun
   float hazeDist=900;       // metres for the haze to reach 63 %
+  float horizonHaze=0;      // the backdrop sky turning milky toward the horizon (0..1)
+  Vec3 horizonTint{1,1,1};  // its colour, relative to the sky's own brightness there
   float bloom=.1f,sat=1.1f,contrast=1.05f;
   float scurve=0;           // S-curve on the display values (0 = none): deeper blacks, softer highlights
   float lift=1;             // scales the cool lift of the darks

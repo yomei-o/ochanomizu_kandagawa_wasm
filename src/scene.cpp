@@ -378,6 +378,7 @@ static void setupEra(Era& e) {
     e.groundAlbedo=.2f;e.glow={.14f,.12f,.1f};e.hazeDist=3000;e.bloom=.08f;e.sat=.95f;e.contrast=1.f;
     e.agx=true;e.autoExposure=true;e.aeBias=.15f;
     e.shadowTint={1.f,1.f,1.02f};e.lightTint={1.07f,1.f,.9f};e.scurve=.35f;e.lift=.25f;
+    e.horizonHaze=.8f;e.horizonTint={.97f,1.13f,1.25f};
   }else{
     // Overcast (both reference photos): a bright, even sky, the sun a faint glow through the
     // cloud in the south-west; soft light from above, no hard shadows.
@@ -397,7 +398,7 @@ static void setupEra(Era& e) {
       if(k=="sun")e.sun=normalize(V);else if(k=="sunPower")e.sunPower=V;else if(k=="fog")e.fog=V;else if(k=="fogDensity")e.fogDensity=v[0];
       else if(k=="aeBias")e.aeBias=v[0];else if(k=="sat")e.sat=v[0];else if(k=="contrast")e.contrast=v[0];else if(k=="scurve")e.scurve=v[0];
       else if(k=="lift")e.lift=v[0];else if(k=="lightTint")e.lightTint=V;else if(k=="shadowTint")e.shadowTint=V;else if(k=="skyView")e.skyView=v[0];
-      else if(k=="skySat")e.skySat=v[0];else if(k=="skyGain")e.skyGain=v[0];else if(k=="glow")e.glow=V;else if(k=="hazeDist")e.hazeDist=v[0];
+      else if(k=="skySat")e.skySat=v[0];else if(k=="skyGain")e.skyGain=v[0];else if(k=="glow")e.glow=V;else if(k=="hazeDist")e.hazeDist=v[0];else if(k=="horizonHaze")e.horizonHaze=v[0];else if(k=="horizonTint")e.horizonTint=V;
       else if(k=="bloom")e.bloom=v[0];else if(k=="skyPolar")e.skyPolar=v[0];else if(k=="groundAlbedo")e.groundAlbedo=v[0];}
   }
 }
