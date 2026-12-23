@@ -379,6 +379,8 @@ static void setupEra(Era& e) {
     e.agx=true;e.autoExposure=true;e.aeBias=.15f;
     e.shadowTint={1.f,1.f,1.02f};e.lightTint={1.07f,1.f,.9f};e.scurve=.35f;e.lift=.25f;
     e.horizonHaze=.8f;e.horizonTint={.82f,1.12f,1.24f};e.skyHue=.35f;
+    // the photo's upper sky a soft lavender-grey (190 197 218), not a clean blue (was 184 205 235)
+    e.zenith=.85f;e.zenithTint={1.f,.8f,1.15f};
     if(e.name=="spring"){
       // A clear day in early April, the cherries in bloom: the sun high in the south-west (about
       // 52 deg, tools/overcast.cpp), whiter light, a milky spring haze (kasumi) over the town,
@@ -387,6 +389,7 @@ static void setupEra(Era& e) {
       e.fog={.8f,.82f,.86f};e.fogDensity=.0009f;e.skyGain=1.5f;
       e.skySat=1.9f;e.horizonHaze=.9f;e.horizonTint={.92f,1.03f,1.14f};
       e.lightTint={1.04f,1.f,.95f};e.shadowTint={1.f,1.f,1.03f};e.glow={.16f,.15f,.14f};e.bloom=.1f;e.sat=1.f;
+      e.zenith=0;   // (spring keeps its clear blue)
     }
   }else{
     // Overcast (both reference photos): a bright, even sky, the sun a faint glow through the
@@ -408,7 +411,7 @@ static void setupEra(Era& e) {
       else if(k=="aeBias")e.aeBias=v[0];else if(k=="sat")e.sat=v[0];else if(k=="contrast")e.contrast=v[0];else if(k=="scurve")e.scurve=v[0];
       else if(k=="lift")e.lift=v[0];else if(k=="lightTint")e.lightTint=V;else if(k=="shadowTint")e.shadowTint=V;else if(k=="skyView")e.skyView=v[0];
       else if(k=="skySat")e.skySat=v[0];else if(k=="skyGain")e.skyGain=v[0];else if(k=="glow")e.glow=V;else if(k=="hazeDist")e.hazeDist=v[0];else if(k=="horizonHaze")e.horizonHaze=v[0];else if(k=="horizonTint")e.horizonTint=V;
-      else if(k=="bloom")e.bloom=v[0];else if(k=="skyHue")e.skyHue=v[0];else if(k=="skyPolar")e.skyPolar=v[0];else if(k=="groundAlbedo")e.groundAlbedo=v[0];}
+      else if(k=="bloom")e.bloom=v[0];else if(k=="skyHue")e.skyHue=v[0];else if(k=="skyPolar")e.skyPolar=v[0];else if(k=="groundAlbedo")e.groundAlbedo=v[0];else if(k=="zenith")e.zenith=v[0];else if(k=="zenithTint")e.zenithTint=V;}
   }
 }
 
