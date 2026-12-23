@@ -86,6 +86,15 @@ int main(int argc,char** argv) {
   std::vector<uint8_t> px((size_t)W*H*3);
   for(size_t i=0;i<(size_t)W*H;i++){px[i*3]=f.rgba[i]&255;px[i*3+1]=(f.rgba[i]>>8)&255;px[i*3+2]=(f.rgba[i]>>16)&255;}
   stbi_write_png(argv[3],W,H,3,px.data(),W*3);
+  if(getenv("SEQ")){
+    // SEQ=n: n more frames as the page draws them (TAA jitter), out_0.png .. : to compare for flicker
+    int n=atoi(getenv("SEQ"));std::string base=argv[3];base=base.substr(0,base.rfind('.'));
+    for(int k=0;k<n;k++){
+      tp::render(scene,ei,cam,f,cars,&mirror,0);tp::tonemap(scene,ei,f);
+      for(size_t i=0;i<(size_t)W*H;i++){px[i*3]=f.rgba[i]&255;px[i*3+1]=(f.rgba[i]>>8)&255;px[i*3+2]=(f.rgba[i]>>16)&255;}
+      stbi_write_png((base+"_"+std::to_string(k)+".png").c_str(),W,H,3,px.data(),W*3);
+    }
+  }
   lap("written");
   return 0;
 }

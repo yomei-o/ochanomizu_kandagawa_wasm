@@ -239,7 +239,12 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     const rc=new T.Color(kind==='glass'?0x55585a:0x77736c).multiplyScalar(.8+.3*hash(cx,cz,4))
     const top=y0+h,base=y0+minH-(minH>0?0:.5)
     // walls from base to top on the footprint pts (x,z), and the roof cap
-    const extrude=(pp:[number,number][],b0:number,b1:number)=>{
+    const extrude=(pp0:[number,number][],b0:number,b1:number)=>{
+      // Footprints overlap (PLATEAU and its parts, a building drawn twice): their walls lie in one
+      // plane and fought for the pixel, flickering in a grid. Each building's walls come in by its
+      // own 1-4 cm (from its position), so one always wins.
+      const kIn=.01+.03*(Math.abs(Math.sin(cx*12.7+cz*4.3)*9631.7)%1),sIn=1-kIn/(Math.sqrt(area)/2)
+      const pp=pp0.map(p=>[cx+(p[0]-cx)*sIn,cz+(p[1]-cz)*sIn] as [number,number])
       const shape=new T.Shape()
       shape.moveTo(pp[0][0],-pp[0][1]);for(const p of pp.slice(1))shape.lineTo(p[0],-p[1])
       const wg=new T.ExtrudeGeometry(shape,{depth:b1-b0,bevelEnabled:false})
