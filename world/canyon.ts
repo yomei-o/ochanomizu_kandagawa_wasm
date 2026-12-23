@@ -173,7 +173,35 @@ function wallMat(tone:string,seed:number,blocks:boolean){
 
 // the dressed-stone face, shared (one texture) with the battered bank above the north wall
 let masonry:T.MeshStandardMaterial|null=null
-export function masonryMat(){return masonry??=wallMat('#57544e',12,true)}
+// Kenchi-ishi laid in the valley pattern (谷積み, the photo): squarish dark-grey stones set on
+// their corners, every face a little domed (lit along its upper edges, dark toward the foot),
+// deep dark joints between them, soot and lichen. 512 px = 3 m: a stone about 38 cm.
+function kenchiMat(seed:number){
+  return canvasMat(512,512,(c,w,h)=>{
+    const r=random(seed),S=64
+    c.fillStyle='#1d1c1a';c.fillRect(0,0,w,h)
+    for(let i=0;i<h/S*2;i++)for(let j=0;j<w/S;j++){
+      const cx=j*S+(i%2)*S/2+(r()-.5)*9,cy=i*S/2+(r()-.5)*9,d=S/2-2-r()*6,v=r(),sk=(r()-.5)*.5,q=.1+r()*.2
+      const base=58+v*30,warm=(r()-.5)*6
+      for(const [ox,oy] of [[0,0],[w,0],[-w,0],[0,h],[0,-h]]){
+        const x=cx+ox,y=cy+oy;if(x<-S||x>w+S||y<-S||y>h+S)continue
+        c.save();c.translate(x,y);c.rotate(sk*.4);c.beginPath();c.moveTo(0,-d);c.quadraticCurveTo(d*q,-d*q,d*(1+sk*.3),0);c.quadraticCurveTo(d*q,d*q,0,d)
+        c.quadraticCurveTo(-d*q,d*q,-d*(1-sk*.3),0);c.quadraticCurveTo(-d*q,-d*q,0,-d);c.closePath();c.restore()
+        const g=c.createLinearGradient(x,y-d,x,y+d)
+        g.addColorStop(0,`rgb(${base+26+warm|0},${base+25|0},${base+22-warm|0})`)
+        g.addColorStop(.45,`rgb(${base+warm|0},${base-1|0},${base-4-warm|0})`)
+        g.addColorStop(1,`rgb(${base*.62+warm|0},${base*.6|0},${base*.58|0})`)
+        c.fillStyle=g;c.fill()
+        // pitting and the odd chipped corner
+        for(let k=0;k<14;k++){c.fillStyle=`rgba(${r()<.5?'0,0,0':'220,216,205'},${.05+r()*.08})`;c.fillRect(x+(r()-.5)*d,y+(r()-.5)*d,1.5+r()*3,1.5+r()*3)}
+      }
+    }
+    paintPatina(c,w,h,{stains:2,streaks:2.5,moss:.8,seed:seed+5})
+    for(let i=0;i<50;i++){const x=r()*w,len=h*(.2+r()*.8),g=c.createLinearGradient(0,0,0,len)
+      g.addColorStop(0,`rgba(14,14,12,${.15+r()*.2})`);g.addColorStop(1,'rgba(14,14,12,0)');c.fillStyle=g;c.fillRect(x,0,2+r()*6,len)}
+  },{repeat:true,rough:.93})
+}
+export function masonryMat(){return masonry??=kenchiMat(12)}
 
 // Ivy (and kudzu-like vines): clusters of heart-shaped, three-lobed leaves, some edge-on
 // and darker, on a transparent card. Several tints for the depth of the mat.
