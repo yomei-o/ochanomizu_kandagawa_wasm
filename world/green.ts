@@ -18,12 +18,12 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   const road=L.riverN.offset(19,2)
   for(let s=road.project(-60,-50).s;s<road.project(330,120).s;s+=13+r()*9){
     const a=road.at(s)
-    trees.push({x:a.x,z:a.z,h:6+r()*4,w:2.2+r()*1.6,tone:r()<.35?'autumn':'green'})
+    trees.push({x:a.x,z:a.z,h:8+r()*4,w:3.2+r()*1.8,tone:r()<.3?'autumn':'green'})
   }
   // Sotobori-dori's north sidewalk: a row of street trees (the south side is the gorge's fence)
   {const sw=L.sotobori.offset(7.5+2.3,2)
    for(let s=sw.project(-10,-40).s;s<sw.len;s+=12+r()*6){const a=sw.at(s);if(a.x>330)break
-     trees.push({x:a.x,z:a.z,h:6+r()*3,w:2+r()*1.4,tone:r()<.3?'autumn':'green'})}}
+     trees.push({x:a.x,z:a.z,h:8+r()*3.5,w:3+r()*1.6,tone:r()<.3?'autumn':'green'})}}
   // the bank between the Marunouchi cutting and Sotobori-dori's fence (the photo's left): a steep
   // wooded slope, shrubs thick on it and a few trees, not a lawn
   for(let x=-5;x<110;x+=3.2)for(let z=-45;z<30;z+=3.2){
@@ -46,7 +46,7 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   for(const [x,z] of [[-30,62],[-18,66],[40,70],[70,78],[100,92]])trees.push({x,z,h:7+r()*4,w:3+r()*2,tone:'green'})
   // the photo's big round tree on the left (left bank, beside the street down to the Marunouchi
   // bridge) and the reddening one beyond it: the nearest clear spots to where the photo has them
-  for(const [tx,tz,h,w,tone] of [[85,-6,11,5,'green'],[66,-12,8,3.5,'autumn']] as [number,number,number,number,Tree['tone']][]){
+  for(const [tx,tz,h,w,tone] of [[85,-6,12,6,'green'],[66,-12,9,4.5,'autumn']] as [number,number,number,number,Tree['tone']][]){
     let best:[number,number]|null=null,bd=1e9
     for(let dx=-12;dx<=12;dx+=1.5)for(let dz=-12;dz<=12;dz+=1.5){const d=Math.hypot(dx,dz);if(d<bd&&clear(tx+dx,tz+dz,1.5)){bd=d;best=[tx+dx,tz+dz]}}
     if(best)trees.push({x:best[0],z:best[1],h,w,tone})
@@ -60,27 +60,54 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   const outA:T.BufferGeometry[][]=[[],[],[],[]]
   const trunks:T.BufferGeometry[]=[]
   const tr=new T.CylinderGeometry(.09,.16,1,6);tr.translate(0,.5,0)
+  const CARD=new T.PlaneGeometry(1,1);CARD.userData.keepUV=true
   for(const t of trees){
     const y=t.x>-12&&t.x<82&&t.h<7?MARU-.4+Math.max(0,ground.height(t.x,t.z)-MARU)*.5:ground.height(t.x,t.z)
     trunks.push(place(tr,t.x,y,t.z,1.6,t.h*.55,1.6))
     const tgt=t.tone==='autumn'?outA:out
-    // a crown of several clumps at the ends of the main branches (an irregular outline
-    // with sky between, not a ball), and a few branches showing
-    const nb=10+Math.floor(r()*7)
+    if(t.h>=5){
+      // A full, rounded crown (zelkova, cherry): a dome of many small leaf cards over a shell
+      // of the crown's ellipsoid, thick at the skin and thinning inside, the inner ones dark and
+      // the sunlit skin bright; lit as one crown (normals from its centre). A few main limbs show
+      // under it. Autumn crowns: thinner, the twigs between.
+      const R=t.w,ch=t.h*.62,cy=y+t.h-ch*.55,cx=t.x,cz=t.z
+      const keep=t.tone==='autumn'?.6:1
+      const nCard=Math.round(R*R*ch*5.5*keep)
+      const sun=new T.Vector3(.45,.75,.48).normalize()
+      for(let k=0;k<nCard;k++){
+        // lumpy ellipsoid: radius modulated by a few lobes
+        const a=r()*6.283,u=1-r()*1.75,sb=Math.sqrt(Math.max(0,1-u*u))
+        const lobe=.86+.14*Math.sin(a*3+t.x)*Math.cos(u*4+t.z)
+        const depth=Math.pow(r(),.35)            // most cards near the skin
+        const rr=(.55+.45*depth)*lobe
+        const dx=Math.cos(a)*sb*rr,dy=u*rr,dz=Math.sin(a)*sb*rr
+        const X=cx+dx*R,Y=cy+dy*ch*.55,Z=cz+dz*R
+        const nrm=new T.Vector3(dx,dy*1.3+.15,dz).normalize()
+        const lit=nrm.dot(sun)
+        const cls=depth<.55?0:lit<-.1?1:lit<.45?2:3
+        const sz=.55+r()*.45
+        for(const extra of [0,1.5708]){
+          const q=place(CARD,X,Y,Z,sz,sz,sz,r()*6.283+extra,(r()-.5)*1.4,(r()-.5)*1.4)
+          const na=q.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nrm.x,nrm.y,nrm.z)
+          tgt[cls].push(q)
+        }
+      }
+      // main limbs from the trunk top into the crown
+      for(let k=0;k<6;k++){
+        const a=r()*6.283,reach=R*(.4+r()*.35),up=ch*(.2+r()*.3)
+        const len=Math.hypot(reach,up)
+        const b=new T.CylinderGeometry(.05,.11,len,5);b.translate(0,len/2,0)
+        trunks.push(place(b,t.x,y+t.h*.42,t.z,1,1,1,-a,-Math.atan2(reach,up)))
+      }
+      continue
+    }
+    // shrubs: a few clumps
+    const nb=3+Math.floor(r()*3)
     for(let k=0;k<nb;k++){
-      const a=r()*6.283,up=.45+r()*.45,reach=t.w*(.35+r()*.6)
-      const bx=t.x+Math.cos(a)*reach,bz=t.z+Math.sin(a)*reach,by=y+t.h*up
-      const len=Math.hypot(reach,t.h*up-t.h*.45)
-      const b=new T.CylinderGeometry(.03,.07,len,5);b.translate(0,len/2,0)
-      trunks.push(place(b,t.x,y+t.h*.45,t.z,1,1,1,-a,-Math.atan2(reach,t.h*up-t.h*.45)))
-      const cw=t.w*(.22+r()*.25),ch=t.h*(.1+r()*.12)
-      // autumn crowns are thinning: keep a share of the cards, the twigs show
-      const tmp:T.BufferGeometry[][]=[[],[],[],[]]
-      leafy(tmp,r,bx,by-ch*.3,bz,cw,ch,cw*(.7+r()*.5))
-      const keep=t.tone==='autumn'?.35:.75
-      tmp.forEach((l,i)=>{for(const q of l)if(r()<keep)tgt[i].push(q)})
-      for(let q=0;q<4;q++){const tw=new T.CylinderGeometry(.012,.025,cw*.6,4);tw.translate(0,cw*.3,0)
-        trunks.push(place(tw,bx,by-ch*.2,bz,1,1,1,r()*6.28,(r()-.5)*2.2))}
+      const a=r()*6.283,reach=t.w*(.2+r()*.4)
+      const bx=t.x+Math.cos(a)*reach,bz=t.z+Math.sin(a)*reach,by=y+t.h*(.3+r()*.4)
+      const cw=t.w*(.4+r()*.3),ch=t.h*(.4+r()*.3)
+      leafy(tgt,r,bx,by-ch*.3,bz,cw,ch,cw*(.7+r()*.5))
     }
   }
   const g=new T.Group()
