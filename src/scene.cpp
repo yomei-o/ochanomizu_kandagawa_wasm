@@ -363,8 +363,8 @@ Vec3 GIGrid::sample(Vec3 p,Vec3 n,float dx,float dz,float& inside) const {
 static void setupEra(Era& e) {
   if(e.name=="clear"){
     // A clear late-autumn afternoon: the sun low in the south-west behind the right bank.
-    // (the photo: the west faces lit, the sun low behind the photographer's right, ~250 deg, 22 deg up)
-    e.sun=normalize({-.875f,.38f,.284f});e.sunPower={9.5f,8.3f,6.6f};
+    // (the photo: the west faces lit, the sun low behind the photographer's right, ~230 deg, 24 deg up: not in the glass towers' mirror)
+    e.sun=normalize({-.7f,.4f,.58f});e.sunPower={9.5f,8.3f,6.6f};
     // The look of the photo: warm light, neutral shades, a gentle S-curve (deep blacks, soft
     // highlights), the darks not lifted blue, a light warm haze into the distance.
     e.fog={.78f,.76f,.72f};e.fogDensity=.0007f;e.exposure=1;e.skyGain=1.3f;

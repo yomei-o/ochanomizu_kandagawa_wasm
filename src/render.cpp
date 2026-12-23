@@ -210,7 +210,7 @@ inline float canopyShade(float x,float z,float sx,float sz,float r,float g,float
     float m=vnoise(x*.35f+3,z*.35f+9)*.6f+vnoise(x*1.1f,z*1.1f)*.4f;
     float fine=vnoise(x*7.f,z*7.f)*.55f+vnoise(x*19.f+5,z*19.f)*.45f;
     float fa=std::clamp(1-(footM-.02f)/.12f,0.f,1.f);
-    gk=1+((m-.5f)*.45f+(fine-.5f)*.55f*fa)*g2;
+    gk=1+((m-.5f)*.25f+(fine-.5f)*.35f*fa)*g2;
   }
   if(amp<=0)return gk;
   float n=.65f*vnoise(x*.22f,z*.22f)+.35f*vnoise(x*.09f+17,z*.09f+5);
@@ -227,8 +227,9 @@ inline float weatherK(float x,float y,float z,Vec3 n){
   float a=std::fabs(n.x)>std::fabs(n.z)?z:x;
   float px=vert>.5f?a:x,py=vert>.5f?y:z;
   float g=vnoise(px*.7f,py*.7f)*.6f+vnoise(px*2.3f+17,py*2.3f+3)*.4f;
-  float k=.94f-.4f*sstepR(.45f,.85f,g);
-  if(vert>.5f){float st=vnoise(a*3.5f,y*.35f+5);k*=1-.34f*sstepR(.5f,.9f,st)*vert;}
+  // (gentle: strong blotches read as CG noise, the photo's concrete is evenly aged)
+  float k=.95f-.2f*sstepR(.45f,.85f,g);
+  if(vert>.5f){float st=vnoise(a*3.5f,y*.35f+5);k*=1-.22f*sstepR(.5f,.9f,st)*vert;}
   return k;
 }
 
@@ -1226,7 +1227,7 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           // the reflected scene, dimmed by the water's tint: a murky olive river, so the
           // reflected blue sky comes back grey-green as in the photo
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
-          o[0]+=m[0]*k*.37f;o[1]+=m[1]*k*.35f;o[2]+=m[2]*k*.2f;
+          o[0]+=m[0]*k*.41f;o[1]+=m[1]*k*.37f;o[2]+=m[2]*k*.19f;
         }
       });
     }
