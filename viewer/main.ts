@@ -37,7 +37,7 @@ function skyTexture(b:ArrayBuffer){
 
 // The backdrop as the WASM page draws it: the baked cloud layer (tools/overcast.cpp) over
 // the sky under it, the panorama above the layer; skyView / skySat as src/scene.cpp.
-async function cloudSky(pano:T.Texture,sun:T.Vector3,name:string,view:number,sat:number){
+async function cloudSky(pano:T.Texture,sun:T.Vector3,name:string,view:number,sat:number,zen=0){
   const meta=await (await fetch(`../data/clouds_${name}.json`)).json()
   const layer=await new T.TextureLoader().loadAsync(`../data/clouds_${name}.webp`)
   layer.colorSpace=T.NoColorSpace;layer.premultiplyAlpha=false;layer.generateMipmaps=false
@@ -50,11 +50,11 @@ async function cloudSky(pano:T.Texture,sun:T.Vector3,name:string,view:number,sat
   const m=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,fog:false,
     uniforms:{pano:{value:pano},layer:{value:layer},clear:{value:clear},sun:{value:sun},
-      e0:{value:meta.e0},e1:{value:meta.e1},S:{value:meta.scale},view:{value:view},sat:{value:sat}},
+      e0:{value:meta.e0},e1:{value:meta.e1},S:{value:meta.scale},view:{value:view},sat:{value:sat},zen:{value:zen}},
     vertexShader:`varying vec3 vDir;void main(){vDir=(modelMatrix*vec4(position,0.)).xyz;
       vec4 p=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
     fragmentShader:`precision highp float;varying vec3 vDir;
-      uniform sampler2D pano,layer,clear;uniform vec3 sun;uniform float e0,e1,S,view,sat;
+      uniform sampler2D pano,layer,clear;uniform vec3 sun;uniform float e0,e1,S,view,sat,zen;
       void main(){
         vec3 d=normalize(vDir);float el=asin(clamp(d.y,-1.,1.));
         float u=fract(.5+(atan(d.z,d.x)-atan(sun.z,sun.x))/6.2831853);
@@ -69,6 +69,8 @@ async function cloudSky(pano:T.Texture,sun:T.Vector3,name:string,view:number,sat
         }
         float l=dot(v,vec3(.2126,.7152,.0722));
         v=(vec3(l)+(v-vec3(l))*sat)*view;
+        // the upper sky toward lavender-grey (Era::zenith in src/scene.cpp: the autumn photo)
+        if(zen>0.){float l2=dot(v,vec3(.2126,.7152,.0722));v+=(vec3(1.,.8,1.15)*l2-v)*zen*smoothstep(.08,.55,d.y);}
         gl_FragColor=vec4(v,1.);
       }`})
   const mesh=new T.Mesh(new T.SphereGeometry(8000,64,32),m)
@@ -102,7 +104,7 @@ async function main(){
   const sunDir=SPRING?new T.Vector3(-.6,1,.5).normalize():SKY==="clear"?new T.Vector3(-.7,.4,.58).normalize():new T.Vector3(-.45,.75,.48).normalize()
   // the panorama's columns start at the sun's azimuth (u = .5 there): turn the environment to match
   scene.environmentRotation.set(0,Math.atan2(sunDir.z,sunDir.x),0)
-  const skyDome=await cloudSky(sky,sunDir,SKYN,SPRING?.9:SKY==='clear'?1.15:.62,SPRING?3.2:SKY==='clear'?2.2:1.3)
+  const skyDome=await cloudSky(sky,sunDir,SKYN,SPRING?.9:SKY==='clear'?1.15:.62,SPRING?3.2:SKY==='clear'?2.2:1.3,!SPRING&&SKY==='clear'?.85:0)
   scene.add(skyDome)
   const sun=new T.DirectionalLight(0xfff2e0,SKY==='clear'?3.2:.6)
   sun.castShadow=true;sun.shadow.mapSize.set(4096,4096)
