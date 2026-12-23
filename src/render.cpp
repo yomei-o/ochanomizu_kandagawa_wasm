@@ -371,7 +371,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               float edge=sstepR(-.02f,.02f,hb-el);
               if(edge>0){
                 // the reflected blocks: grey, darker low down, a soft gradient (no window grid)
-                float lum=(.2f+.16f*vhash(k,19))*(.75f+.25f*sstepR(-.1f,hb,el));
+                float lum=(.13f+.14f*vhash(k,19))*(.7f+.3f*sstepR(-.1f,hb,el));
                 Vec3 sk=c.era->skyUp;
                 Vec3 bld=Vec3(sk.x*lum*1.04f,sk.y*lum,sk.z*lum*.96f);
                 env=env+(bld-env)*edge;
@@ -383,9 +383,10 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               // the glass, over a dim interior; the mullions and spandrels keep their paint.
               float pane=1-std::clamp((r*.2126f+g*.7152f+b*.0722f)*6.f,0.f,.85f);
               float mx=std::max(r,std::max(g,b))+1e-4f;
-              Vec3 tint{.25f+.75f*r/mx,.25f+.75f*g/mx,.25f+.75f*b/mx};
-              float kk=(.26f+.74f*std::pow(1-NdV,4.f))*pane;
-              cr=cr*(1-.6f*pane)+env.x*kk*tint.x;cg=cg*(1-.6f*pane)+env.y*kk*tint.y;cb=cb*(1-.6f*pane)+env.z*kk*tint.z;
+              float tb=std::clamp(mx/.25f,.3f,1.1f);   // dark coated glass reflects less (the tone's value)
+              Vec3 tint{(.25f+.75f*r/mx)*tb,(.25f+.75f*g/mx)*tb,(.25f+.75f*b/mx)*tb};
+              float kk=(.3f+.7f*std::pow(1-NdV,4.f))*pane;
+              cr=cr*(1-.85f*pane)+env.x*kk*tint.x;cg=cg*(1-.85f*pane)+env.y*kk*tint.y;cb=cb*(1-.85f*pane)+env.z*kk*tint.z;
             }else{
             cr+=env.x*rw*(c.f0.x+(1-c.f0.x)*fw);cg+=env.y*rw*(c.f0.y+(1-c.f0.y)*fw);cb+=env.z*rw*(c.f0.z+(1-c.f0.z)*fw);
             }
