@@ -206,7 +206,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
     const c=at((cu0+cu1)/2,(v0+v1)/2),L2=cu1-cu0+3
     // the roof: two halves of ribbed grey sheet falling gently to a gutter over the columns,
     // steel fascias at the eaves, a pale ceiling under it
-    const roofM=siding('#3e4142',10,{roof:true})
+    const roofM=siding('#8a725c',10,{roof:true})   // (the photo: weathered warm grey from above, rgb ~115 108 103)
     for(const sd of [-1,1]){
       const hw=(w-.1)/2,g2=new T.BoxGeometry(hw,.1,L2);g2.translate(sd*hw/2,0,0);g2.rotateZ(sd*.07);g2.translate(0,PLAT+3.62,0)
       worldUV(g2,2);g2.rotateY(ry);g2.translate(c.x,0,c.z);put(acc,roofM,g2)
@@ -597,17 +597,25 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   {
     const P=L.platforms.find(p=>p.some(q=>q[1]<10))
     if(P){
-      const cx=34,c0=L.chuoN.at(sx(L.chuoN,cx)),c1=L.sobuA.at(sx(L.sobuA,cx)),cz=(c0.z+c1.z)/2
-      const d=L.chuoN.dir(sx(L.chuoN,cx)),ry=yawOf(d.dx,d.dz)
+      // (it stands on the far, south island platform, behind the near platform's canopy: in the
+      // photo its gable top is ~2 deg above the eye, ~67 m away, and its foot is hidden)
+      const cx=45,c0=L.sobuB.at(sx(L.sobuB,cx)),c1=L.chuoS.at(sx(L.chuoS,cx)),cz=(c0.z+c1.z)/2
+      const d=L.chuoS.dir(sx(L.chuoS,cx)),ry=yawOf(d.dx,d.dz)
       const board=canvasMat(128,128,(c,w,h)=>{c.fillStyle='#e7e5de';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=8){c.fillStyle='rgba(0,0,0,.18)';c.fillRect(0,y,w,1.5);c.fillStyle='rgba(255,255,255,.3)';c.fillRect(0,y+2,w,1)}
         paintPatina(c,w,h,{streaks:.6,stains:.4,seed:91})},{repeat:true,rough:.85})   // plain siding (the photo shows no windows on these faces)
       // (the photo: it stands well above the platform canopy, a tall narrow box under a steep gable)
-      const H=9.2,bx=new T.BoxGeometry(4.6,H,9);const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4.2,p2.getY(i)/3.1)
+      // the gable faces across the tracks (the photo looks straight at its pediment): 9 m wide
+      // along the platform, 6 m deep, the ridge across the platform
+      const H=9.2,GW=9,GD=6,RISE=2.1
+      const bx=new T.BoxGeometry(GD,H,GW);const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4.2,p2.getY(i)/3.1)
       put(acc,board,place(bx,cx,PLAT+H/2,cz,ry))
-      // the gable ends (white boards) and the roof (two sheets, a ridge)
-      {const gp=[-2.3,0,0, 2.3,0,0, 0,1.5,0],g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(gp,3));g2.computeVertexNormals();g2.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(6),2))
-       for(const e of [-4.5,4.5]){const q=g2.clone();q.translate(0,0,e);put(acc,board,place(q,cx,PLAT+H,cz,ry))}}
-      for(const sd of [-1,1]){const r2=new T.BoxGeometry(2.85,.1,9.8);r2.rotateZ(sd*.58);r2.translate(sd*1.2,0,0);put(acc,m.canopyRoof,place(r2,cx,PLAT+H+.8,cz,ry))}
+      // the gable ends (white boards, both windings so neither is culled) and the roof: two grey
+      // sheets with a thin overhang
+      {for(const e of [-GD/2,GD/2]){const gp=e<0?[e,0,GW/2, e,0,-GW/2, e,RISE,0]:[e,0,-GW/2, e,0,GW/2, e,RISE,0]
+         const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(gp,3));g2.computeVertexNormals()
+         g2.setAttribute('uv',new T.Float32BufferAttribute([0,0,GW/4.2,0,GW/8.4,RISE/3.1],2));put(acc,board,place(g2,cx,PLAT+H,cz,ry))}}
+      {const cabRoof=mat(0x9a9c98,{rough:.55,metal:.3}),sl=Math.atan2(RISE,GW/2),len=Math.hypot(RISE,GW/2)+.35
+       for(const sd of [-1,1]){const r2=new T.BoxGeometry(GD+.5,.08,len);r2.translate(0,.06,sd*len/2);r2.rotateX(sd*sl);r2.translate(0,RISE,0);put(acc,cabRoof,place(r2,cx,PLAT+H,cz,ry))}}
     }
   }
   catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')
