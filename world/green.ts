@@ -18,12 +18,12 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   const road=L.riverN.offset(19,2)
   for(let s=road.project(-60,-50).s;s<road.project(330,120).s;s+=13+r()*9){
     const a=road.at(s)
-    trees.push({x:a.x,z:a.z,h:8+r()*4,w:3.2+r()*1.8,tone:r()<.3?'autumn':'green'})
+    trees.push({x:a.x,z:a.z,h:7+r()*3,w:2.3+r()*1.1,tone:r()<.3?'autumn':'green'})
   }
   // Sotobori-dori's north sidewalk: a row of street trees (the south side is the gorge's fence)
   {const sw=L.sotobori.offset(7.5+2.3,2)
    for(let s=sw.project(-10,-40).s;s<sw.len;s+=12+r()*6){const a=sw.at(s);if(a.x>330)break
-     trees.push({x:a.x,z:a.z,h:8+r()*3.5,w:3+r()*1.6,tone:r()<.3?'autumn':'green'})}}
+     trees.push({x:a.x,z:a.z,h:7+r()*3,w:2.3+r()*1.1,tone:r()<.3?'autumn':'green'})}}
   // the bank between the Marunouchi cutting and Sotobori-dori's fence (the photo's left): a steep
   // wooded slope, shrubs thick on it and a few trees, not a lawn
   for(let x=-5;x<110;x+=3.2)for(let z=-45;z<30;z+=3.2){
@@ -46,7 +46,7 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   for(const [x,z] of [[-30,62],[-18,66],[40,70],[70,78],[100,92]])trees.push({x,z,h:7+r()*4,w:3+r()*2,tone:'green'})
   // the photo's big round tree on the left (left bank, beside the street down to the Marunouchi
   // bridge) and the reddening one beyond it: the nearest clear spots to where the photo has them
-  for(const [tx,tz,h,w,tone] of [[85,-6,12,6,'green'],[66,-12,9,4.5,'autumn']] as [number,number,number,number,Tree['tone']][]){
+  for(const [tx,tz,h,w,tone] of [[85,-6,10,3.6,'green'],[66,-12,8,3.6,'autumn']] as [number,number,number,number,Tree['tone']][]){
     let best:[number,number]|null=null,bd=1e9
     for(let dx=-12;dx<=12;dx+=1.5)for(let dz=-12;dz<=12;dz+=1.5){const d=Math.hypot(dx,dz);if(d<bd&&clear(tx+dx,tz+dz,1.5)){bd=d;best=[tx+dx,tz+dz]}}
     if(best)trees.push({x:best[0],z:best[1],h,w,tone})
