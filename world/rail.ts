@@ -24,6 +24,15 @@ const tube=(a:T.Vector3,b:T.Vector3,r:number,sides=4)=>{
   g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.clone().normalize()))
   g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);return g}
 const yawOf=(dx:number,dz:number)=>Math.atan2(dx,dz)   // rotation about y that maps +z to (dx,dz)
+// a box from a to b, w wide along `side` (made square to the axis) and h deep across both
+function beam(a:T.Vector3,b:T.Vector3,w:number,h:number,side:T.Vector3){
+  const z=new T.Vector3().subVectors(b,a),len=z.length();z.divideScalar(len)
+  const x=side.clone().addScaledVector(z,-side.dot(z));if(x.lengthSq()<1e-6)x.set(0,1,0).addScaledVector(z,-z.y);x.normalize()
+  const yv=new T.Vector3().crossVectors(z,x)
+  const g=new T.BoxGeometry(w,h,len)
+  g.applyMatrix4(new T.Matrix4().makeBasis(x,yv,z).setPosition((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2));return g}
+// the green arch: centre x and half span (松住町架道橋, over the Shoheibashi junction at x 312)
+const ARCH_X=312,ARCH_HALF=36
 
 // ---- materials
 const M=()=>({
@@ -45,7 +54,8 @@ const M=()=>({
     const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(255,255,255,.05)');g.addColorStop(1,'rgba(90,86,80,.06)');c.fillStyle=g;c.fillRect(0,0,w,h)
     paintPatina(c,w,h,{stains:.06,streaks:.08,rust:0,seed:71})
     c.fillStyle='rgba(60,55,50,.16)';c.fillRect(0,0,1.5,h);c.fillStyle='rgba(255,255,255,.25)';c.fillRect(2,0,1,h)},{repeat:true,rough:.3});m.userData.weather=.08;m.userData.gain=1.7;return m})(),
-  green:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#3e7a55';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:.8,streaks:.8,seed:13})},{repeat:true,rough:.6,metal:.2}),
+  // the arch's paint: a muted mid green, kept up (the photo's sunlit rib reads about rgb 90 128 97)
+  archGreen:(()=>{const m=canvasMat(128,128,(c,w,h)=>{c.fillStyle='#4f8c62';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:.4,rust:.15,streaks:.3,seed:13})},{repeat:true,rough:.5,metal:.15});m.userData.weather=.1;return m})(),
   blue:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#4f6b80';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:1.2,streaks:1,seed:19})},{repeat:true,rough:.65,metal:.2}),
   brick:canvasMat(256,256,(c,w,h)=>{
     const r=random(33);c.fillStyle='#5b3a2e';c.fillRect(0,0,w,h)
@@ -92,6 +102,7 @@ function track(acc:Acc,m:Mats,p:Path,s0:number,s1:number,y:(s:number)=>number,o:
     if(near)for(const a of along(p,5,s0+1,s1))put(acc,m.steel,boxAt(.08,.4,.12,a.x+a.dz*o.third!,y(a.s)+.02,a.z-a.dx*o.third!,yawOf(a.dx,a.dz)))}
 }
 
+const sobuY=(x:number)=>sobuRail(x)
 // ---- catenary: portal masts with a beam across all tracks, and the wires over each.
 function catenary(acc:Acc,m:Mats,tracks:Path[],s0:number,s1:number,y:(x:number)=>number,spacing:number,ref:Path,poles:'both'|'beam'){
   const r=random(41)
@@ -107,7 +118,8 @@ function catenary(acc:Acc,m:Mats,tracks:Path[],s0:number,s1:number,y:(x:number)=
     const H=7.0
     const P=(l:number,h:number)=>new T.Vector3(a.x+nx*l,base+h,a.z+nz*l)
     // two lattice masts (H-section steel, drawn as channels with lacing)
-    for(const l of [lo,hi]){
+    const inArch=Math.abs(a.x-ARCH_X)<ARCH_HALF-2&&ref.project(a.x,a.z).dist<12&&y===sobuY
+    for(const l of inArch?[]:[lo,hi]){
       put(acc,m.galv,boxAt(.32,H,.22,a.x+nx*l,base+H/2,a.z+nz*l,yawOf(a.dx,a.dz)))
       put(acc,m.concDark,boxAt(.7,.5,.7,a.x+nx*l,base+.1,a.z+nz*l,yawOf(a.dx,a.dz)))
       for(let h=.6;h<H-.4;h+=.55)put(acc,m.galv,tube(P(l-.14,h),P(l+.14,h+.5),.018))
@@ -390,38 +402,81 @@ function sobuStructures(acc:Acc,m:Mats,L:Lines){
   const s0=sx(mid,196),s1=sx(mid,640)
   // deck girders (blue-grey steel plate girders on the river bridge, concrete beyond)
   put(acc,m.blue,sweep(mid,[[4.4,-.6],[4.4,-2.6],[-4.4,-2.6],[-4.4,-.6],[4.4,-.6]].reverse() as P2[],y,{s0,s1:sx(mid,262),step:2,tile:3}))
-  put(acc,m.concDark,sweep(mid,[[4.4,-.6],[4.4,-1.9],[-4.4,-1.9],[-4.4,-.6],[4.4,-.6]].reverse() as P2[],y,{s0:sx(mid,262),s1,step:3,tile:3}))
+  const as0=sx(mid,ARCH_X-ARCH_HALF),as1=sx(mid,ARCH_X+ARCH_HALF)
+  put(acc,m.concDark,sweep(mid,[[4.4,-.6],[4.4,-1.9],[-4.4,-1.9],[-4.4,-.6],[4.4,-.6]].reverse() as P2[],y,{s0:sx(mid,262),s1:as0,step:3,tile:3}))
+  put(acc,m.concDark,sweep(mid,[[4.4,-.6],[4.4,-1.9],[-4.4,-1.9],[-4.4,-.6],[4.4,-.6]].reverse() as P2[],y,{s0:as1,s1,step:3,tile:3}))
+  put(acc,m.concDark,sweep(mid,[[3.9,-.6],[3.9,-1.2],[-3.9,-1.2],[-3.9,-.6],[3.9,-.6]].reverse() as P2[],y,{s0:as0,s1:as1,step:3,tile:3}))
   // parapets
-  for(const sd of [4.5,-4.5])put(acc,m.concDark,sweep(mid.offset(sd,2),[[.15,-.6],[.15,.9],[-.15,.9],[-.15,-.6],[.15,-.6]].reverse() as P2[],y,{s0:s0,s1,step:3,tile:3}))
+  for(const sd of [4.5,-4.5])for(const [q0,q1] of [[s0,as0],[as1,s1]])put(acc,m.concDark,sweep(mid.offset(sd,2),[[.15,-.6],[.15,.9],[-.15,.9],[-.15,-.6],[.15,-.6]].reverse() as P2[],y,{s0:q0,s1:q1,step:3,tile:3}))
   // piers every ~16 m on the viaduct (not in the river)
   for(const a of along(mid,16,sx(mid,262),s1)){
-    if(Math.abs(a.x-326)<18)continue
+    if(Math.abs(a.x-ARCH_X)<ARCH_HALF+3)continue
     const top=y(a.s)-2.6
     put(acc,m.concDark,boxAt(8,top-3,1.6,a.x,(top+3)/2,a.z,yawOf(a.dx,a.dz)+Math.PI/2))
   }
-  // the green arch (松住町架道橋, 1932, a solid-rib tied arch) over the junction of
-  // Sotobori-dori and Shoheibashi-dori: two box ribs, hangers, X-braced lattice between
-  // the ribs, the tie girders along the deck.
+  // the green arch (松住町架道橋, 1932): a double-track through braced-rib tied arch over the
+  // Shoheibashi junction (外堀通り x 昌平橋通り), span 71.96 m, the ribs 8.5 m apart, rail 12.8 m
+  // over the road and the top of the ribs 22.4 m (Wikipedia). Each rib is a truss: upper and
+  // lower chords (parabolas meeting the tie girders at the ends), verticals and diagonals;
+  // vertical hangers down to the tie girders; lateral X bracing and struts between the ribs
+  // above the wires, portal struts; stone-faced abutment piers at the ends.
   {
-    const sc=sx(mid,327),half=21,base=y(sc)-.6,rise=8.2
-    const s0r=sc-half,s1r=sc+half
-    for(const sd of [4.8,-4.8]){
-      const rib=mid.offset(sd,1)
-      const r0=rib.project(mid.at(s0r).x,mid.at(s0r).z).s,r1=rib.project(mid.at(s1r).x,mid.at(s1r).z).s
-      const ry2=(s:number)=>base+rise*Math.sin(Math.PI*Math.max(0,Math.min(1,(s-r0)/(r1-r0))))
-      put(acc,m.green,sweep(rib,[[.35,-.5],[.35,.5],[-.35,.5],[-.35,-.5]],ry2,{s0:r0,s1:r1,step:1.2,tile:2,closed:true}))
-      put(acc,m.green,sweep(rib,[[.4,0],[.4,-1.6],[-.4,-1.6],[-.4,0]],()=>base+.2,{s0:r0-1,s1:r1+1,step:2,closed:true}))
-      for(let k=1;k<12;k++){const s=r0+(r1-r0)*k/12,a2=rib.at(s);put(acc,m.green,tube(new T.Vector3(a2.x,base,a2.z),new T.Vector3(a2.x,ry2(s)-.4,a2.z),.06,4))}
+    const sc=sx(mid,ARCH_X),half=ARCH_HALF,R=y(sc),HW=4.25
+    const a0=mid.at(sc-half),a1=mid.at(sc+half)
+    const ux=(a1.x-a0.x)/(2*half),uz=(a1.z-a0.z)/(2*half),nx=uz,nz=-ux   // along, left
+    const P=(t:number,l:number,h:number)=>new T.Vector3(a0.x+ux*2*half*t+nx*l,R+h,a0.z+uz*2*half*t+nz*l)
+    const side=new T.Vector3(nx,0,nz)
+    const g=m.archGreen
+    const pb=(t:number)=>4*t*(1-t)
+    const lowH=(t:number)=>.4+6.3*pb(t),upH=(t:number)=>.4+1.5+7.6*pb(t)
+    const N=16
+    for(const l of [HW,-HW]){
+      // tie girder: a deep plate girder, top 1.2 m over the rail, with stiffeners
+      put(acc,g,beam(P(-.012,l,-.8),P(1.012,l,-.8),.6,2.4,side))
+      put(acc,g,beam(P(-.012,l,.42),P(1.012,l,.42),.85,.1,side))
+      for(let k=0;k<=N*2;k++){const t=k/(N*2);put(acc,g,beam(P(t,l+Math.sign(l)*.33,-1.95),P(t,l+Math.sign(l)*.33,.35),.12,.08,side))}
+      for(let k=0;k<N;k++){
+        const t0=k/N,t1=(k+1)/N
+        put(acc,g,beam(P(t0,l,upH(t0)),P(t1,l,upH(t1)),.62,.62,side))
+        put(acc,g,beam(P(t0,l,lowH(t0)),P(t1,l,lowH(t1)),.58,.55,side))
+        // diagonal (Warren, alternating) and the next vertical
+        const [ta,tb]=k%2?[t0,t1]:[t1,t0]
+        put(acc,g,beam(P(ta,l,upH(ta)-.2),P(tb,l,lowH(tb)+.2),.32,.22,side))
+        if(k>0)put(acc,g,beam(P(t0,l,lowH(t0)),P(t0,l,upH(t0)),.36,.26,side))
+        // hanger from the lower chord down to the tie
+        if(k>0)put(acc,g,beam(P(t0,l,.45),P(t0,l,lowH(t0)-.2),.22,.18,side))
+      }
+      // the end posts: the rib springs from a heavy shoe on the girder
+      for(const t of [0,1])put(acc,g,beam(P(t,l,-.6),P(t,l,upH(t)+.3),.8,.9,side))
     }
-    // the lattice between the ribs (where they are high enough)
-    for(let k=3;k<=9;k++){
-      const t0=k/12,t1=(k+1)/12
-      const P=(t:number,sd:number)=>{const s=s0r+(s1r-s0r)*t,a2=mid.at(s),d=mid.dir(s);return new T.Vector3(a2.x+d.dz*sd,base+rise*Math.sin(Math.PI*t)+.3,a2.z-d.dx*sd)}
-      put(acc,m.green,tube(P(t0,4.8),P(t1,-4.8),.08,4));put(acc,m.green,tube(P(t0,-4.8),P(t1,4.8),.08,4))
-      put(acc,m.green,tube(P(t0,4.8),P(t0,-4.8),.12,4))
+    // lateral bracing between the ribs where they clear the wires (lower chord above 5.6 m)
+    for(let k=1;k<N;k++){
+      const t0=k/N,t1=(k+1)/N
+      if(lowH(t0)<5.6)continue
+      put(acc,g,beam(P(t0,HW,upH(t0)),P(t0,-HW,upH(t0)),.4,.45,side.clone().set(ux,0,uz)))
+      put(acc,g,beam(P(t0,HW,lowH(t0)),P(t0,-HW,lowH(t0)),.3,.35,side.clone().set(ux,0,uz)))
+      if(lowH(t1)>=5.6){
+        put(acc,g,beam(P(t0,HW,upH(t0)),P(t1,-HW,upH(t1)),.2,.18,side.clone().set(ux,0,uz)))
+        put(acc,g,beam(P(t0,-HW,upH(t0)),P(t1,HW,upH(t1)),.2,.18,side.clone().set(ux,0,uz)))
+      }else{
+        // portal: a deep strut with knee braces down the ribs at the last braced panel point
+      }
     }
-    // portal piers at both ends, stone
-    for(const s of [s0r-1,s1r+1]){const a2=mid.at(s),d=mid.dir(s);put(acc,concrete('#8c867c',false),boxAt(10.5,base-4,2.2,a2.x,(base+4)/2-.6,a2.z,yawOf(d.dx,d.dz)+Math.PI/2))}
+    for(const t of [3/N,1-3/N]){
+      const d=new T.Vector3(ux,0,uz)
+      put(acc,g,beam(P(t,HW,lowH(t)-.6),P(t,-HW,lowH(t)-.6),.35,1.1,d))
+      for(const l of [HW,-HW])put(acc,g,beam(P(t,l,lowH(t)-2.2),P(t,l-Math.sign(l)*1.6,lowH(t)-.6),.25,.2,d))
+    }
+    // floor beams under the deck between the girders
+    for(let k=0;k<=N;k++){const t=k/N;put(acc,g,beam(P(t,HW,-1.4),P(t,-HW,-1.4),.3,1.0,new T.Vector3(ux,0,uz)))}
+    // abutment piers at both ends: stone-faced, down to the street, with a cornice
+    const stone=concrete('#8f877b',false)
+    for(const [t,o] of [[0,-1],[1,1]] as [number,number][]){
+      const c=P(t,0,0),ry=yawOf(ux,uz)+Math.PI/2
+      const bx=c.x+ux*o*1.6,bz=c.z+uz*o*1.6
+      put(acc,stone,boxAt(11.2,R-2.6,4.4,bx,(R-2.6)/2,bz,ry))
+      put(acc,stone,boxAt(11.8,.5,5,bx,R-2.6+.1,bz,ry))
+    }
   }
   // tracks
   for(const P of [A,B])track(acc,m,P,sx(P,60),sx(P,640),s=>sobuRail(P.at(s).x),{detail:true})
@@ -557,7 +612,7 @@ export function buildRail(L:Lines,ground:(x:number,z:number)=>number){
   }
   catenary(acc,m,[L.chuoN,L.sobuA,L.sobuB,L.chuoS],sx(L.chuoN,-130),sx(L.chuoN,62),x=>jrRail(x),48,L.chuoN,'beam')
   catenary(acc,m,[L.chuoN,L.chuoS],sx(L.chuoN,100),sx(L.chuoN,520),x=>jrRail(x),50,L.chuoN,'beam')
-  catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,100),sx(L.sobuA,600),x=>sobuRail(x),50,L.sobuA,'beam')
+  catenary(acc,m,[L.sobuA,L.sobuB],sx(L.sobuA,100),sx(L.sobuA,600),sobuY,50,L.sobuA,'beam')
   marunouchi(acc,m,L,ground)
   sobuStructures(acc,m,L)
   chuoViaduct(acc,m,L,ground)
