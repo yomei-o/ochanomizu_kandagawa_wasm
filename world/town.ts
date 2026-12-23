@@ -603,6 +603,28 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
         for(let t=.75;t<l-.3;t+=1.5)cbox(.12,h,.55,a[0]+tx*t+nx*.28,y0+h/2,a[1]+tz*t+nz*.28,ry,hand.fins)}
     }
+    // the white stone tower: deep vertical ribs every 1.8 m up every face, paler than the wall,
+    // the shadowed slots between them dark (the photo, right of the big glass tower)
+    if(whiteTower){
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<3)continue
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+        for(let t=.9;t<l-.4;t+=1.8)cbox(.6,h-1,.8,a[0]+tx*t+nx*.4,y0+(h-1)/2,a[1]+tz*t+nz*.4,ry,0xf0ede6)}
+    }
+    // The big glass tower's west face is not glass: in the photo, right of the curtain wall, a
+    // pale stone face of deep vertical ribs with dark slots of glass between them (the sun of the
+    // clear afternoon falls full on it). A stone skin over that face, its ribs every 1.8 m, and a
+    // column of dark spandrel panels at the corner where the curtain wall meets it.
+    if(b.key==='13101-bldg-8611'){
+      let best=-1,bi=-1
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<10)continue
+        const nx=(c2[1]-a[1])/l,nz=-(c2[0]-a[0])/l;if(-nx>best){best=-nx;bi=i}}
+      if(bi>=0){const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1])
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2,hh=h-1.5
+        cbox(l-.4,hh,.3,(a[0]+c2[0])/2+nx*.2,y0+hh/2,(a[1]+c2[1])/2+nz*.2,ry,0x6e7476)   // the slots: dark glass and grey spandrels
+        for(let t=1.2;t<l-1;t+=1.8)cbox(.7,hh,.9,a[0]+tx*t+nx*.6,y0+hh/2,a[1]+tz*t+nz*.6,ry,0xe4e1d8)
+        for(const t of [.5,l-.5])cbox(1.2,hh+.6,1.1,a[0]+tx*t+nx*.6,y0+(hh+.6)/2,a[1]+tz*t+nz*.6,ry,0xd8d5cc)   // the corners: plain stone piers
+        for(let yy=y0+12;yy<y0+hh;yy+=34)cbox(l,.5,1.05,(a[0]+c2[0])/2+nx*.55,yy,(a[1]+c2[1])/2+nz*.55,ry,0xd8d5cc)}   // a thin band every few floors
+    }
     // a steel lattice frame on the roof (the dark grey building in the photo): posts, rings, braces
     if(b.key==='13101-bldg-9348'){
       const lw=Math.min(9,Math.sqrt(area)*.5),lh=9,st=0x5a5c5e
