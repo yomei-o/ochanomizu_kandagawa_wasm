@@ -25,7 +25,7 @@ export function buildRoads(osm:Osm,L:Lines,ground:Ground,skip:(x:number,z:number
     // follow the ground, a hair above it; leave out what is over the gorge
     // (Sotobori-dori stays at street level over the Marunouchi portal's box)
     const sbd=r.id===254325088
-    const y=(s:number)=>{const a=P.at(s),gh=ground.height(a.x,a.z);return (sbd&&a.x>0&&a.x<80?Math.max(gh,10.8):gh)+.06}
+    const y=(s:number)=>{const a=P.at(s),gh=ground.height(a.x,a.z);return (sbd&&a.x>-15&&a.x<85?L.sbY!(a.x,a.z):gh)+.06}
     let s0=-1
     const flush=(s1:number)=>{if(s0>=0&&s1-s0>2){
       roads.push(sweep(P,[[w/2,0],[-w/2,0]],y,{s0,s1,step:3,tile:6}))
@@ -36,7 +36,7 @@ export function buildRoads(osm:Osm,L:Lines,ground:Ground,skip:(x:number,z:number
     // walking: square tiles along the street at the ground's height (track frame: x = -z, z = x)
     for(let s=0;s<=P.len;s+=2){
       const a=P.at(s);if(Math.hypot(a.x,a.z)>300||skip(a.x,a.z))continue
-      const hw=Math.min(w,8)/2,yy=r.id===254325088&&a.x>0&&a.x<80?Math.max(ground.height(a.x,a.z),10.8):ground.height(a.x,a.z)
+      const hw=Math.min(w,8)/2,yy=r.id===254325088&&a.x>-15&&a.x<85?L.sbY!(a.x,a.z):ground.height(a.x,a.z)
       floor(-a.z-hw,a.x-hw,-a.z+hw,a.x+hw,yy)
     }
   }

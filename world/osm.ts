@@ -20,7 +20,8 @@ function chain(osm:Osm,ids:string[]){
 }
 
 export type Lines={chuoN:Path,chuoS:Path,sobuA:Path,sobuB:Path,maruA:Path,maruB:Path,
-  riverN:Path,riverS:Path,platforms:P2[][],sotobori:Path}
+  riverN:Path,riverS:Path,platforms:P2[][],sotobori:Path,
+  sbY?:(x:number,z:number)=>number}   // Sotobori-dori's road surface: one smooth slope (world/build.ts)
 
 export function lines(osm:Osm):Lines{
   // All run west → east (toward Akihabara / Kanda).

@@ -248,7 +248,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   // fence that keeps people out of the gorge, on along the road above the river.
   {
     const R=L.sotobori,edge=R.offset(-SB_EDGE,1)
-    const head=concrete('#a29d94'),street=MARU+4.5
+    const head=concrete('#a29d94'),street=(x:number,z:number)=>L.sbY!(x,z)
     const clear=(x:number,z:number)=>{const a=A.project(x,z),b=B.project(x,z);return Math.min(Math.abs(a.lat),Math.abs(b.lat))>2.6||a.dist>30}
     const e0=edge.project(-8,-40).s,e1=edge.project(76,22).s
     let c0=-1,c1=-1
@@ -262,7 +262,8 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
       const overCut=bA.lat<12&&bB.lat>-12&&bA.dist<30
       if(!overCut)continue
       const lo=free?MARU-.6:MARU+3.9
-      put(acc,head,boxAt(1.05,street+.2-lo,.7,a.x,(street+.2+lo)/2,a.z,ry))
+      const st=street(a.x,a.z)
+      put(acc,head,boxAt(1.05,st+.2-lo,.7,a.x,(st+.2+lo)/2,a.z,ry))
     }
     if(c0>=0){
       const r0=R.project(edge.at(c0).x,edge.at(c0).z).s-3,r1=R.project(edge.at(c1).x,edge.at(c1).z).s+3
@@ -279,7 +280,7 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
     // parapet and guard fence (white posts, two rails, a mesh panel) along the road's south edge
     const fm=mat(0xe2e2dc,{rough:.5,metal:.3}),f=R.offset(-SB_EDGE+.25,1)
     const f0=f.project(-8,-40).s,f1=f.project(76,22).s
-    const gy=(s:number)=>{const a=f.at(s);return Math.max(ground(a.x,a.z),a.x>0&&a.x<80?street:-99)}
+    const gy=(s:number)=>{const a=f.at(s);return a.x>-15&&a.x<85?street(a.x,a.z):ground(a.x,a.z)}
     put(acc,head,sweep(f,[[.15,0],[.15,.45],[-.15,.45],[-.15,0],[.15,0]] as P2[],gy,{s0:f0,s1:f1,step:1.5,tile:3}))
     for(const hh of [1.15,.8])put(acc,fm,sweep(f,[[.035,hh-.035],[.035,hh+.035],[-.035,hh+.035],[-.035,hh-.035]] as P2[],gy,{s0:f0,s1:f1,step:1.5,closed:true}))
     for(const a of along(f,2,f0,f1))put(acc,fm,boxAt(.07,.75,.07,a.x,gy(a.s)+.45+.37,a.z))

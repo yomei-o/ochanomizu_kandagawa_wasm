@@ -40,12 +40,26 @@ function override(L:Lines){
       const r=L.sotobori.project(x,z),a=L.maruA.project(x,z),b=L.maruB.project(x,z)
       const corridor=a.lat>-7.5&&b.lat<7.5&&a.dist<30
       if(r.dist<10&&r.lat>=-SB_EDGE-1&&r.lat<SB_EDGE+.5&&corridor&&x>8)return Math.min(h,MARU-.5)
-      if(r.dist<10&&r.lat>=-SB_EDGE+1.5&&r.lat<SB_EDGE+1)return Math.max(h,MARU+4.5)
+      if(r.dist<10&&r.lat>=-SB_EDGE+1.5&&r.lat<SB_EDGE+1)return L.sbY!(x,z)
       const n=L.riverN.project(x,z)
       if(x>8&&r.lat<-SB_EDGE+1.5&&n.lat>0&&n.dist<40&&a.lat>-11&&b.lat<9&&a.dist<30)return Math.min(h,MARU-.5)
     }
     return h
   }
+}
+
+// Sotobori-dori falls gently east (about 3 %) past the Marunouchi portal: its surface is the
+// DEM along the centreline, smoothed over +-24 m, lifted just enough over the tunnel's roof
+// (MARU+4.5) with a long, soft ramp either side, so the street is one slope with no steps.
+function sotoboriProfile(L:Lines,ground:Ground){
+  const R=L.sotobori,step=2,n=Math.ceil(R.len/step)+1
+  const raw:number[]=[];for(let i=0;i<n;i++){const a=R.at(i*step);raw.push(ground.raw(a.x,a.z))}
+  const k=12,sm=raw.map((_,i)=>{let a=0,c=0;for(let j=-k;j<=k;j++){const q=raw[Math.min(n-1,Math.max(0,i+j))];const w=1-Math.abs(j)/(k+1);a+=q*w;c+=w}return a/c})
+  // the lift: full where the deck spans the tracks (x 14-42), fading over 30 m
+  const need=MARU+4.6
+  let lift=0;for(let i=0;i<n;i++){const x=R.at(i*step).x;if(x>14&&x<42)lift=Math.max(lift,need-sm[i])}
+  const prof=sm.map((v,i)=>{const x=R.at(i*step).x;const d=x<14?14-x:x>42?x-42:0;const t=Math.max(0,1-d/30);return v+lift*t*t*(3-2*t)})
+  return (x:number,z:number)=>{const s=Math.max(0,Math.min(R.len,R.project(x,z).s))/step,i=Math.min(n-2,Math.floor(s)),f=s-i;return prof[i]*(1-f)+prof[i+1]*f}
 }
 
 export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{},opts:{normals?:boolean,detail?:number}={}){
@@ -59,6 +73,7 @@ export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{}
   const ground=new Ground(parseDem(nearB),parseDem(farB))
   const L=lines(osm)
   const B=banks(L,ground)
+  L.sbY=sotoboriProfile(L,ground)
   ground.override=override(L)
   const hole=canyonHole(L)
   // also leave out the terrain under Hijiri-bashi's deck
