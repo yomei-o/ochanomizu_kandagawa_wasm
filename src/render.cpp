@@ -180,6 +180,20 @@ static bool cityHit(const CityGrid& G,const Era& e,Vec3 P,Vec3 N,Vec3 R,Vec3& ou
   uint32_t c=G.col[(size_t)hz*G.n+hx];
   Vec3 alb{(c&255)/255.f,((c>>8)&255)/255.f,((c>>16)&255)/255.f};
   int sx=R.x>0?1:-1,sz=R.z>0?1:-1;
+  {
+    // The 5 m cells would mirror as a mosaic of square patches: blend the colour across to
+    // the neighbouring cell along the wall that was hit (linear over each cell), so a facade
+    // mirrors as one surface.
+    float px=P.x+R.x*ht,pz=P.z+R.z*ht;
+    float f=hside==0?(pz-G.z0)/G.cell-hz-.5f:(px-G.x0)/G.cell-hx-.5f;
+    int nx2=hx,nz2=hz;if(hside==0)nz2+=f>0?1:-1;else nx2+=f>0?1:-1;
+    if(nx2>=0&&nz2>=0&&nx2<G.n&&nz2<G.n&&G.h[(size_t)nz2*G.n+nx2]>y){
+      uint32_t c2=G.col[(size_t)nz2*G.n+nx2];
+      float wq=std::fabs(f);
+      alb=alb*(1-wq)+Vec3((c2&255)/255.f,((c2>>8)&255)/255.f,((c2>>16)&255)/255.f)*wq;
+      if((c>>24)!=(c2>>24))c=(wq>.5f?c2:c);
+    }
+  }
   Vec3 n=hside==0?Vec3((float)-sx,0,0):Vec3(0,0,(float)-sz);
   float ndl=std::max(0.f,n.x*e.sun.x+n.z*e.sun.z);
   Vec3 lit=alb*(e.skyUp*.5f)+Vec3(alb.x*e.sunPower.x,alb.y*e.sunPower.y,alb.z*e.sunPower.z)*(ndl*.22f);
@@ -442,8 +456,11 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
             Vec3 Tt=normalize(Vec3(N.z,0,-N.x));
             float uq=dot(P,Tt)*(1/1.5f),vq=P.y*(1/1.95f);
             float fu=std::floor(uq),fv=std::floor(vq);int iu=(int)fu,iv=(int)fv;
-            float ju=(vhash(iu*13+7,iv*29+3)-.5f)*.045f+(uq-fu-.5f)*.018f;
-            float jv=(vhash(iu*31+5,iv*17+11)-.5f)*.03f+(vq-fv-.5f)*.012f;
+            // small: the image stays continuous, slightly wavy over tens of metres, and steps
+            // only a little at the joints
+            float hz=dot(P,Tt);
+            float ju=(vhash(iu*13+7,iv*29+3)-.5f)*.01f+(uq-fu-.5f)*.006f+.012f*std::sin(hz*.23f+P.y*.11f)+.006f*std::sin(hz*.61f-P.y*.37f);
+            float jv=(vhash(iu*31+5,iv*17+11)-.5f)*.008f+(vq-fv-.5f)*.005f+.008f*std::sin(P.y*.29f+hz*.13f);
             N=normalize(N+Tt*ju+Vec3(0,jv,0));NdV=std::max(.02f,dot(N,Vv));
           }
           // Only near-mirror surfaces: the vertex light already carries a rough sheen.
