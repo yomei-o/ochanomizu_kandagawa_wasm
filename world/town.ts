@@ -219,7 +219,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     if(h-minH<1)continue
     // curtain walls are the towers; the mid-rises are tiled, painted or panelled with windows and balconies
     // the row on the north bank between the river and the street: old wooden houses and shops
-    const wood=!!o.riverside?.(cx,cz)&&h<16&&area<140
+    const wood=!!o.riverside?.(cx,cz)&&h<16&&area<260
     if(wood)h=Math.min(10,Math.max(6,h))
     // the towers and the big modern blocks are glass curtain walls
     const kind:Kind=wood?'wood':h>55||(h>35&&area>1500)?'glass':h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
@@ -233,6 +233,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     // the towers in the photo: the big one on the right dark blue-green, the slim ones on the left silver-blue
     const PHOTO_TONES:Record<string,number>={'13101-bldg-8611':0x30565a,'13101-bldg-11322':0xc4d4e4,'13101-bldg-9067':0xbcd0d8,'13101-bldg-9607':0x303438,'13101-bldg-9346':0x34383c}
     if(kind==='glass'&&b.key&&PHOTO_TONES[b.key]!==undefined)tone=PHOTO_TONES[b.key]
+    if(b.key==='13101-bldg-9349')tone=0xb4b4c2
     // kept up: only a slight dulling on some
     col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
     if(kind==='wood')col.lerp(new T.Color(0x8a857b),.12+.2*hash(hx,hz,3))   // these are old
@@ -399,6 +400,28 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         const ry=hash(hx,hz,49)*3;cbox(5.5,2.4,.15,cx,top+2.6,cz,ry,[0xe8e6e0,0xb83a2e,0x2a5a8a][Math.floor(hash(hx,hz,50)*3)])
         for(const u of [-2.2,0,2.2])cbox(.12,1.4,.12,cx+Math.cos(ry)*u,top+.7,cz-Math.sin(ry)*u,ry,0x5a5a56)
       }
+    }
+    // The mansion on the left of the photo (PLATEAU 13101-bldg-9349): pale lavender-grey walls, a
+    // pointed (pyramid) roof, and the blue steel stair climbing its west side
+    if(b.key==='13101-bldg-9349'){
+      const pos:number[]=[],apex=[cx,top+6.5,cz]
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length];pos.push(a[0],top,a[1],c2[0],top,c2[1],apex[0],apex[1],apex[2])}
+      const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(pos,3));rg.computeVertexNormals()
+      rg.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(pos.length/3*2),2))
+      const rc=new T.Color(0x8c9096);rg.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(pos.length).map((_,i)=>[rc.r,rc.g,rc.b][i%3]),3))
+      woodRoofs.push(rg)
+      // the west face: the edge whose outward normal points most to -x
+      let bi=0,bn=1;for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<3)continue;const nx=(c2[1]-a[1])/l;if(nx<bn){bn=nx;bi=i}}
+      const a=pts[bi],c2=pts[(bi+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]),tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+      const blue=0x6f9ccc,u0=l*.22
+      const sx=a[0]+tx*u0+nx*1.1,sz=a[1]+tz*u0+nz*1.1
+      for(let yy=y0+3;yy<top-.5;yy+=3){
+        cbox(3.2,.12,2.0,sx,yy,sz,ry,0x7d8288)                       // landing
+        cbox(3.2,1.1,.05,sx+nx*1.0,yy+.6,sz+nz*1.0,ry,blue)          // the blue balustrade panels
+        cbox(.05,1.1,2.0,sx+tx*1.6,yy+.6,sz+tz*1.6,ry,blue)
+        cbox(.05,1.1,2.0,sx-tx*1.6,yy+.6,sz-tz*1.6,ry,blue)
+      }
+      for(const [u,v] of [[-1.6,-1],[1.6,-1],[-1.6,1],[1.6,1]])cbox(.12,top-y0,.12,sx+tx*u+nx*v,y0+(top-y0)/2,sz+tz*u+nz*v,ry,blue)
     }
     // Facade relief on the ordinary blocks near the view: pilasters on the bay lines, a slab band at
     // each floor and a cornice, standing proud of the wall (the texture's grid in depth, so the
