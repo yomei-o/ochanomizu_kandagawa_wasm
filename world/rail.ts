@@ -40,8 +40,11 @@ const M=()=>({
   fence:mat(0x6c706c,{rough:.6,metal:.4}),
   conc:concrete('#a19d95'),
   concDark:concrete('#7c7871',false),
-  girder:canvasMat(256,256,(c,w,h)=>{c.fillStyle='#e6e5e0';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:.35,streaks:.5,rust:0,seed:71})   // repainted: clean pale grey-white
-    for(let x=0;x<w;x+=128){c.fillStyle='rgba(60,55,50,.08)';c.fillRect(x,0,1,h)}},{repeat:true,rough:.7}),
+  // the Marunouchi's box girder: clean, near-white smooth panels, a faint joint every 3 m
+  girder:(()=>{const m=canvasMat(256,256,(c,w,h)=>{c.fillStyle='#f3f2ee';c.fillRect(0,0,w,h)
+    const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(255,255,255,.05)');g.addColorStop(1,'rgba(90,86,80,.06)');c.fillStyle=g;c.fillRect(0,0,w,h)
+    paintPatina(c,w,h,{stains:.06,streaks:.08,rust:0,seed:71})
+    c.fillStyle='rgba(60,55,50,.16)';c.fillRect(0,0,1.5,h);c.fillStyle='rgba(255,255,255,.25)';c.fillRect(2,0,1,h)},{repeat:true,rough:.55});m.userData.weather=.08;return m})(),
   green:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#3e7a55';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:.8,streaks:.8,seed:13})},{repeat:true,rough:.6,metal:.2}),
   blue:canvasMat(128,128,(c,w,h)=>{c.fillStyle='#4f6b80';c.fillRect(0,0,w,h);paintPatina(c,w,h,{stains:1,rust:1.2,streaks:1,seed:19})},{repeat:true,rough:.65,metal:.2}),
   brick:canvasMat(256,256,(c,w,h)=>{
@@ -49,9 +52,15 @@ const M=()=>({
     for(let y=0;y<16;y++)for(let x=-1;x<9;x++){const v=r();c.fillStyle=`rgb(${120+v*50|0},${62+v*30|0},${48+v*20|0})`;c.fillRect(x*32+(y%2)*16+1,y*16+1,30,14)}
     paintPatina(c,w,h,{stains:2.5,streaks:2,seed:35})},{repeat:true,rough:.9}),
   asphalt:walkedAsphalt('#bcae98'),
+  // platform tops: light grey concrete paving slabs (about 31 cm), a little worn
+  paving:(()=>{const m=canvasMat(512,512,(c,w,h)=>{const r=random(57);c.fillStyle='#c2c0ba';c.fillRect(0,0,w,h)
+    for(let i=0;i<16;i++)for(let j=0;j<16;j++){const v=r();c.fillStyle=`rgba(${v<.5?'255,255,255':'70,66,60'},${.02+r()*.05})`;c.fillRect(i*32,j*32,32,32)}
+    for(let k=0;k<4000;k++){c.fillStyle=`rgba(${r()<.5?'255,255,255':'40,38,34'},${r()*.08})`;c.fillRect(r()*w,r()*h,1.5,1.5)}
+    paintPatina(c,w,h,{stains:.5,gum:.35,seed:58})
+    for(let i=0;i<=16;i++){c.fillStyle='rgba(70,68,64,.35)';c.fillRect(i*32-.75,0,1.5,h);c.fillRect(0,i*32-.75,w,1.5)}},{repeat:true,rough:.85});m.userData.weather=.25;return m})(),
   platSide:concrete('#8d8981'),
-  white:mat(0xcfccc3,{rough:.85}),
-  yellow:mat(0xc9a23c,{rough:.8}),
+  white:mat(0xe4e2dc,{rough:.8}),
+  yellow:mat(0xdcb22c,{rough:.75}),
   canopyRoof:mat(0x4f5152,{rough:.6,metal:.3}),
   canopyUnder:mat(0xd9d6cc,{rough:.8}),
   column:mat(0xd8c98a,{rough:.6,metal:.1}),
@@ -155,7 +164,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
       const pos:number[]=[],nr:number[]=[],uu:number[]=[]
       for(let t=0;t<P.count;t+=3){const y=N.getY(t);if((y>.5)!==up)continue;for(let k=0;k<3;k++){pos.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));nr.push(N.getX(t+k),N.getY(t+k),N.getZ(t+k));uu.push(U.getX(t+k),U.getY(t+k))}}
       const o=new T.BufferGeometry();o.setAttribute('position',new T.Float32BufferAttribute(pos,3));o.setAttribute('normal',new T.Float32BufferAttribute(nr,3));o.setAttribute('uv',new T.Float32BufferAttribute(uu,2));return o}
-    g.add(new T.Mesh(keep(top,true),m.asphalt));g.add(new T.Mesh(keep(side,false),m.platSide))
+    g.add(new T.Mesh(keep(top,true),m.paving));g.add(new T.Mesh(keep(side,false),m.platSide))
     // the long axis of the platform: the two longest edges' midline
     let best=0,ax=1,az=0
     for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ax=(b[0]-a[0])/l;az=(b[1]-a[1])/l}}
@@ -254,14 +263,24 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   let m0=-1,m1=-1
   for(let s=0;s<mid.len;s+=.5){const a=mid.at(s);if(onBridge(a.x,a.z)){if(m0<0)m0=s;m1=s}}
   m0-=2.5;m1+=2.5
-  // the pale grey box girder (both sides) and the deck slab
-  // (the photo: a clean, smooth pale side panel about 2.6 m deep under the track, the bottom flange tucked in)
-  put(acc,m.girder,sweep(mid,[[4.4,-.4],[4.4,-2.95],[3.9,-3.15],[-3.9,-3.15],[-4.4,-2.95],[-4.4,-.4],[4.4,-.4]].reverse() as P2[],()=>MARU,{s0:m0,s1:m1,step:1.5,tile:3}))
-  put(acc,m.girder,sweep(mid,[[4.45,-.4],[4.45,-.6],[-4.45,-.6],[-4.45,-.4],[4.45,-.4]].reverse() as P2[],()=>MARU,{s0:m0,s1:m1,step:2,tile:3}))
-  // end caps of the box
-  for(const s of [m0,m1]){const a=mid.at(s),d=mid.dir(s);put(acc,m.girder,boxAt(8.8,2.75,.3,a.x,MARU-1.77,a.z,yawOf(d.dx,d.dz)+Math.PI/2))}
-  // abutments down to the water
-  for(const s of [m0+.8,m1-.8]){const a=mid.at(s),d=mid.dir(s);put(acc,m.concDark,boxAt(9.5,MARU-2.9-WATER+1.5,2.2,a.x,(MARU-2.9+WATER-1.5)/2,a.z,yawOf(d.dx,d.dz)+Math.PI/2))}
+  // the box girder: (the photo) a clean, near-white box about 1.7 m deep, its sides rising to the
+  // rails' level (the ballasted deck inside), smooth panels, the bottom edges rounded, both ends rounded in plan; the deck slab over it
+  {const gt=.12,gb=-1.85,gw=4.4,fr=.4,sec:P2[]=[[gw,gt]]
+   for(let k=0;k<=5;k++){const a=k/5*Math.PI/2;sec.push([gw-fr+fr*Math.cos(a),gb+fr-fr*Math.sin(a)])}
+   for(let k=0;k<=5;k++){const a=Math.PI/2+k/5*Math.PI/2;sec.push([-(gw-fr)+fr*Math.cos(a),gb+fr-fr*Math.sin(a)])}
+   sec.push([-gw,gt])
+   put(acc,m.girder,sweep(mid,[...sec].reverse(),()=>MARU,{s0:m0+.3,s1:m1-.3,step:1,tile:3}))
+   put(acc,m.concDark,sweep(mid,[[4.3,-.42],[4.3,-.6],[-4.3,-.6],[-4.3,-.42],[4.3,-.42]].reverse() as P2[],()=>MARU,{s0:m0-.9,s1:m1+.9,step:2,tile:3}))
+   // the ends: rounded in plan (a capsule end) below the deck, over the abutments
+   for(const s of [m0,m1]){const a=mid.at(s),d=mid.dir(s),R=1.0,hw=gw,hl=1.0
+     const sh=new T.Shape();sh.moveTo(-hw+R,-hl);sh.lineTo(hw-R,-hl);sh.absarc(hw-R,-hl+R,R,-Math.PI/2,0,false);sh.lineTo(hw,hl-R);sh.absarc(hw-R,hl-R,R,0,Math.PI/2,false);sh.lineTo(-hw+R,hl);sh.absarc(-hw+R,hl-R,R,Math.PI/2,Math.PI,false);sh.lineTo(-hw,-hl+R);sh.absarc(-hw+R,-hl+R,R,Math.PI,Math.PI*1.5,false)
+     const eg=new T.ExtrudeGeometry(sh,{depth:-.5-gb,bevelEnabled:true,bevelSize:.12,bevelThickness:.12,bevelSegments:3,curveSegments:10})
+     eg.rotateX(-Math.PI/2);eg.translate(0,MARU+gb,0);eg.rotateY(yawOf(d.dx,d.dz));eg.translate(a.x,0,a.z)
+     const uv=eg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/3,uv.getY(i)/3)
+     put(acc,m.girder,eg.toNonIndexed())}
+   // abutments down to the water, under the girder's ends
+   for(const s of [m0+.4,m1-.4]){const a=mid.at(s),d=mid.dir(s),top=MARU+gb-.12;put(acc,m.concDark,boxAt(9.0,top-WATER+1.5,1.8,a.x,(top+WATER-1.5)/2,a.z,yawOf(d.dx,d.dz)+Math.PI/2))}
+  }
   // handrails and posts along both sides of the open section, a cable trough
   for(const sd of [4.5,-4.5]){
     const rail=mid.offset(sd,1)
