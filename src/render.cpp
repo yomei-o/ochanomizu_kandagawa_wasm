@@ -1376,8 +1376,12 @@ DrawStats render(const Scene& s,int ei,const Camera& cam,Frame& f,const std::vec
           size_t j=(size_t)my*W+mx;
           // the reflected scene, dimmed by the water's tint: a murky olive river, so the
           // reflected blue sky comes back grey-green as in the photo
+          // (the photo: the body rgb ~69 68 54, the sky's reflection only ~108 108 98: a dull,
+          // greyed mirror, the blue mostly gone)
           const float* m=&M.color[j*3];float* o=&f.color[i*3];
-          o[0]+=m[0]*k*.41f;o[1]+=m[1]*k*.37f;o[2]+=m[2]*k*.19f;
+          float lm=m[0]*.3f+m[1]*.59f+m[2]*.11f,ds=.6f;
+          float m0=m[0]+(lm-m[0])*ds,m1=m[1]+(lm-m[1])*ds,m2=m[2]+(lm-m[2])*ds;
+          o[0]+=m0*k*.18f;o[1]+=m1*k*.175f;o[2]+=m2*k*.115f;
         }
       });
     }
