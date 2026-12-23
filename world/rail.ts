@@ -62,8 +62,8 @@ const M=()=>({
     for(let y=0;y<16;y++)for(let x=-1;x<9;x++){const v=r();c.fillStyle=`rgb(${120+v*50|0},${62+v*30|0},${48+v*20|0})`;c.fillRect(x*32+(y%2)*16+1,y*16+1,30,14)}
     paintPatina(c,w,h,{stains:2.5,streaks:2,seed:35})},{repeat:true,rough:.9}),
   asphalt:walkedAsphalt('#bcae98'),
-  // platform tops: light grey concrete paving slabs (about 31 cm), a little worn
-  paving:(()=>{const m=canvasMat(512,512,(c,w,h)=>{const r=random(57);c.fillStyle='#c2c0ba';c.fillRect(0,0,w,h)
+  // platform tops: paving slabs (about 31 cm), worn to a warm brown-grey (the photo: ~125 104 90 under the canopy)
+  paving:(()=>{const m=canvasMat(512,512,(c,w,h)=>{const r=random(57);c.fillStyle='#ab9686';c.fillRect(0,0,w,h)
     for(let i=0;i<16;i++)for(let j=0;j<16;j++){const v=r();c.fillStyle=`rgba(${v<.5?'255,255,255':'70,66,60'},${.02+r()*.05})`;c.fillRect(i*32,j*32,32,32)}
     for(let k=0;k<4000;k++){c.fillStyle=`rgba(${r()<.5?'255,255,255':'40,38,34'},${r()*.08})`;c.fillRect(r()*w,r()*h,1.5,1.5)}
     paintPatina(c,w,h,{stains:.5,gum:.35,seed:58})
@@ -176,7 +176,7 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
       const pos:number[]=[],nr:number[]=[],uu:number[]=[]
       for(let t=0;t<P.count;t+=3){const y=N.getY(t);if((y>.5)!==up)continue;for(let k=0;k<3;k++){pos.push(P.getX(t+k),P.getY(t+k),P.getZ(t+k));nr.push(N.getX(t+k),N.getY(t+k),N.getZ(t+k));uu.push(U.getX(t+k),U.getY(t+k))}}
       const o=new T.BufferGeometry();o.setAttribute('position',new T.Float32BufferAttribute(pos,3));o.setAttribute('normal',new T.Float32BufferAttribute(nr,3));o.setAttribute('uv',new T.Float32BufferAttribute(uu,2));return o}
-    g.add(new T.Mesh(keep(top,true),m.paving));g.add(new T.Mesh(keep(side,false),m.platSide))
+    void top;g.add(new T.Mesh(keep(side,false),m.platSide))
     // the long axis of the platform: the two longest edges' midline
     let best=0,ax=1,az=0
     for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ax=(b[0]-a[0])/l;az=(b[1]-a[1])/l}}
@@ -193,30 +193,73 @@ function platforms(acc:Acc,m:Mats,L:Lines,g:T.Group){
       put(acc,m.white,boxAt(.18,.02,len-1,e.x,PLAT+.01,e.z,ry))
       put(acc,m.yellow,boxAt(.3,.02,len-1,t.x,PLAT+.012,t.z,ry))
     }
-    // canopy: columns on the centre line, a shallow roof, lamps under it
+    // The platform is not straight (it bends where the two OSM ways meet): its centre and width
+    // across it at each u, from the outline, so the canopy follows it instead of a straight box
+    // that left the near half of the bend uncovered.
+    const across=(u:number):[number,number]=>{
+      let lo=1e9,hi=-1e9
+      for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length]
+        const ua=(a[0]-cx)*ax+(a[1]-cz)*az,ub=(b[0]-cx)*ax+(b[1]-cz)*az
+        if((ua-u)*(ub-u)>0||ua===ub)continue
+        const t=(u-ua)/(ub-ua),va=-(a[0]-cx)*az+(a[1]-cz)*ax,vb=-(b[0]-cx)*az+(b[1]-cz)*ax,vv=va+(vb-va)*t
+        lo=Math.min(lo,vv);hi=Math.max(hi,vv)}
+      return lo<hi?[(lo+hi)/2,hi-lo]:[(v0+v1)/2,w]
+    }
+    // The top as a fine grid (1.5 m along, 6 strips across), not one polygon 200 m long: the light
+    // from the sky is kept per vertex, and only a fine grid can show the deep shade under the
+    // canopy (the photo: dark under the roof, bright paving out at the open ends).
+    {
+      const pos:number[]=[],nr:number[]=[],uu:number[]=[],NS=6,DU=1.5
+      const P=(u:number,v:number)=>{const q=at(u,v);return [q.x,PLAT,q.z]}
+      for(let u=u0;u<u1-1e-3;u+=DU){
+        const ue=Math.min(u1,u+DU),[ca,wa]=across(u+.01),[cb,wb]=across(ue-.01)
+        for(let k=0;k<NS;k++){
+          const a0=ca-wa/2+wa*k/NS,a1=ca-wa/2+wa*(k+1)/NS,b0=cb-wb/2+wb*k/NS,b1=cb-wb/2+wb*(k+1)/NS
+          const q=[P(u,a0),P(ue,b0),P(ue,b1),P(u,a1)]
+          for(const t of [0,2,3,0,1,2]){pos.push(...q[t]);nr.push(0,1,0);uu.push(q[t][0]/5,q[t][2]/5)}
+        }
+      }
+      // wind the triangles to face up
+      const g0=new T.BufferGeometry();g0.setAttribute('position',new T.Float32BufferAttribute(pos,3));g0.setAttribute('normal',new T.Float32BufferAttribute(nr,3));g0.setAttribute('uv',new T.Float32BufferAttribute(uu,2))
+      {const P2=g0.attributes.position;const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+       for(let t=0;t<P2.count;t+=3){a.fromBufferAttribute(P2,t);b.fromBufferAttribute(P2,t+1);c.fromBufferAttribute(P2,t+2)
+         const ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);if(ny<0){P2.setXYZ(t+1,c.x,c.y,c.z);P2.setXYZ(t+2,b.x,b.y,b.z)}}}
+      g.add(new T.Mesh(g0,m.paving))
+    }
     const cu0=u0+3,cu1=u1-3
-    for(let u=cu0;u<=cu1;u+=9){
-      const c=at(u,(v0+v1)/2)
-      put(acc,m.column,boxAt(.3,3.4,.3,c.x,PLAT+1.7,c.z,ry))
-      put(acc,m.red,boxAt(.34,.5,.34,c.x,PLAT+.25,c.z,ry))
-      put(acc,m.steel,boxAt(w-.6,.25,.2,c.x,PLAT+3.35,c.z,ry))
-      // bench and a vending-machine-like box every other bay (no brands)
-      if(Math.round(u/9)%3===0){const b=at(u+3,(v0+v1)/2);put(acc,m.red,boxAt(.5,.45,1.8,b.x,PLAT+.23,b.z,ry))}
-    }
-    const c=at((cu0+cu1)/2,(v0+v1)/2),L2=cu1-cu0+3
-    // the roof: two halves of ribbed grey sheet falling gently to a gutter over the columns,
-    // steel fascias at the eaves, a pale ceiling under it
     const roofM=siding('#8a725c',10,{roof:true})   // (the photo: weathered warm grey from above, rgb ~115 108 103)
-    for(const sd of [-1,1]){
-      const hw=(w-.1)/2,g2=new T.BoxGeometry(hw,.1,L2);g2.translate(sd*hw/2,0,0);g2.rotateZ(sd*.07);g2.translate(0,PLAT+3.62,0)
-      worldUV(g2,2);g2.rotateY(ry);g2.translate(c.x,0,c.z);put(acc,roofM,g2)
-      const e=at((cu0+cu1)/2,(v0+v1)/2+sd*(w-.1)/2);put(acc,m.steel,boxAt(.1,.38,L2,e.x,PLAT+3.7,e.z,ry))
+    const SEG=4.5
+    for(let u=cu0;u<cu1-.1;u+=SEG){
+      const ue=Math.min(cu1,u+SEG),um=(u+ue)/2
+      const [va,wa]=across(u),[vb,wb]=across(ue),[vm,wm]=across(um)
+      const A=at(u,va),B=at(ue,vb),dx=B.x-A.x,dz=B.z-A.z,sl=Math.hypot(dx,dz),ry2=yawOf(dx/sl,dz/sl)
+      const C={x:(A.x+B.x)/2,z:(A.z+B.z)/2},ww=Math.max(2.5,Math.min(wa,wb,wm))
+      // the roof: two halves of ribbed grey sheet falling gently to a gutter over the columns,
+      // steel fascias at the eaves, a pale ceiling under it (a little overlap between segments)
+      for(const sd of [-1,1]){
+        const hw=(ww-.1)/2,g2=new T.BoxGeometry(hw,.1,sl+.05);g2.translate(sd*hw/2,0,0);g2.rotateZ(sd*.07);g2.translate(0,PLAT+3.62,0)
+        worldUV(g2,2);g2.rotateY(ry2);g2.translate(C.x,0,C.z);put(acc,roofM,g2)
+        const ox=Math.cos(ry2)*sd*hw,oz=-Math.sin(ry2)*sd*hw
+        put(acc,m.steel,boxAt(.1,.38,sl+.05,C.x+ox,PLAT+3.7,C.z+oz,ry2))
+      }
+      put(acc,m.canopyUnder,boxAt(ww-.4,.04,sl+.05,C.x,PLAT+3.46,C.z,ry2))
+      for(const v of [-ww*.22,ww*.22]){const ox=Math.cos(ry2)*v,oz=-Math.sin(ry2)*v;put(acc,m.lamp,boxAt(.12,.05,1.2,C.x+ox,PLAT+3.42,C.z+oz,ry2))}
+      // columns every other segment (9 m), on the local centre line
+      const k=Math.round((u-cu0)/SEG)
+      if(k%2===0){
+        const c=at(u,va)
+        put(acc,m.column,boxAt(.3,3.4,.3,c.x,PLAT+1.7,c.z,ry2))
+        put(acc,m.red,boxAt(.34,.5,.34,c.x,PLAT+.25,c.z,ry2))
+        put(acc,m.steel,boxAt(wa-.6,.25,.2,c.x,PLAT+3.35,c.z,ry2))
+        // red benches in most bays (the photo: low red benches in a row along the platform),
+        // a pair back to back, a seat and a back each
+        if(k%8!==6){for(const sd of [-1,1]){const cv=across(u+3.2)[0]+sd*.45,b=at(u+3.2,cv),ox=Math.cos(ry2)*sd*.2,oz=-Math.sin(ry2)*sd*.2
+          put(acc,m.red,boxAt(.42,.08,2.2,b.x,PLAT+.42,b.z,ry2));put(acc,m.red,boxAt(.06,.4,2.2,b.x-ox,PLAT+.66,b.z-oz,ry2))
+          put(acc,m.steel,boxAt(.3,.38,.06,b.x,PLAT+.19,b.z,ry2))}}
+        if(k%4===2){const q=at(u+2,across(u+2)[0]);put(acc,m.white,boxAt(.08,.45,1.8,q.x,PLAT+2.95,q.z,ry2));put(acc,m.dark,boxAt(.09,.1,1.8,q.x,PLAT+3.1,q.z,ry2))}
+        if(k%8===4){put(acc,m.yellow,boxAt(.42,1.1,.06,c.x,PLAT+1.9,c.z,ry2))}
+      }
     }
-    put(acc,m.canopyUnder,boxAt(w-.4,.04,L2-.2,c.x,PLAT+3.46,c.z,ry))
-    for(let u=cu0;u<=cu1;u+=4.5)for(const v of [-w*.22,w*.22]){const q=at(u,(v0+v1)/2+v);put(acc,m.lamp,boxAt(.12,.05,1.2,q.x,PLAT+3.42,q.z,ry))}
-    // hanging boards (blank, white with a dark band) and boards on the columns
-    for(let u=cu0+5;u<=cu1;u+=18){const q=at(u,(v0+v1)/2);put(acc,m.white,boxAt(.08,.45,1.8,q.x,PLAT+2.95,q.z,ry));put(acc,m.dark,boxAt(.09,.1,1.8,q.x,PLAT+3.1,q.z,ry))}
-    for(let u=cu0;u<=cu1;u+=27){const q=at(u,(v0+v1)/2);put(acc,m.yellow,boxAt(.42,1.1,.06,q.x,PLAT+1.9,q.z,ry))}
     void ax
   }
 }
