@@ -38,11 +38,13 @@ function override(L:Lines){
     // street; under the street, where the tracks run, the tunnel's floor (the road is its roof).
     if(x>-20&&x<82){
       const r=L.sotobori.project(x,z),a=L.maruA.project(x,z),b=L.maruB.project(x,z)
-      const corridor=a.lat>-7.5&&b.lat<7.5&&a.dist<30
-      if(r.dist<10&&r.lat>=-SB_EDGE-1&&r.lat<SB_EDGE+.5&&corridor&&x>8)return Math.min(h,MARU-.5)
+      const corridor=a.lat>-8.5&&b.lat<8.5&&a.dist<30
+      if(r.dist<10&&r.lat>=-SB_EDGE-1&&r.lat<SB_EDGE+2.5&&corridor&&x>8)return Math.min(h,MARU-.5)   // (to behind the tunnel's walls: no ground pokes in)
       if(r.dist<10&&r.lat>=-SB_EDGE+1.5&&r.lat<SB_EDGE+1)return L.sbY!(x,z)
       const n=L.riverN.project(x,z)
-      if(x>8&&r.lat<-SB_EDGE+1.5&&n.lat>0&&n.dist<40&&a.lat>-11&&b.lat<9&&a.dist<30)return Math.min(h,MARU-.5)
+      // the cutting's floor, easing down to the revetment's top (4.6) over the last 2 m: one smooth
+      // surface, no ridges between the grid's cells
+      if(x>8&&r.lat<-SB_EDGE+1.5&&n.lat>0&&n.dist<40&&a.lat>-11&&b.lat<9&&a.dist<30)return Math.min(h,MARU-.5,4.6+Math.max(0,n.lat-.8)*.6)
     }
     return h
   }

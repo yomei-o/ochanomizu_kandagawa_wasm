@@ -213,6 +213,11 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   for(const [P,s0,s1] of [[A,a0,a1],[B,b0,b1]] as [Path,number,number][]){
     track(acc,m,P,s0,s1,y,{third:-1.45,gauge:1.435})   // standard gauge, the third rail outside it
   }
+  // the strip between the north revetment's coping and the ballast: one even concrete apron
+  // (the terrain's cells under it step along the gorge's outline)
+  {const N=L.riverN,s0=N.project(12,-30).s,s1=N.project(76,0).s
+   const sec:P2[]=[[6.5,MARU-.42],[2.8,MARU-.42],[.8,4.68],[-.1,4.68]]
+   put(acc,m.conc,sweep(N,sec,()=>0,{s0:Math.min(s0,s1),s1:Math.max(s0,s1),step:1.5,tile:3}))}
   // bridge: from the north to the south revetment, along the mid line
   let m0=-1,m1=-1
   for(let s=0;s<mid.len;s+=.5){const a=mid.at(s);if(onBridge(a.x,a.z)){if(m0<0)m0=s;m1=s}}
@@ -278,7 +283,8 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
     // the tunnel's side walls under the street (dark concrete), outside both tracks
     for(const [P,off] of [[A,-4.9],[B,4.9]] as [Path,number][]){
       let s0=-1,s1=-1
-      for(let s=0;s<P.len;s+=.5){const a=P.at(s);if(a.x<-20||a.x>70)continue;const r=R.project(a.x,a.z);if(r.lat>-SB_EDGE&&r.lat<SB_EDGE+.5&&r.dist<12){if(s0<0)s0=s;s1=s}}
+      // (measured on the wall's own line: the mouth is skewed, so each wall starts at its own s)
+      for(let s=0;s<P.len;s+=.5){const a0=P.at(s),a={x:a0.x+a0.dz*off,z:a0.z-a0.dx*off};if(a.x<-20||a.x>70)continue;const r=R.project(a.x,a.z);if(r.lat>-SB_EDGE-.5&&r.lat<SB_EDGE+.5&&r.dist<12){if(s0<0)s0=s;s1=s}}
       if(s0>=0){const secs=[[[off,MARU+4],[off,MARU-.7]],[[off,MARU-.7],[off,MARU+4]]];if(off<0)secs.reverse()
         put(acc,m.dark,sweep(P,secs[0] as P2[],()=>0,{s0,s1:s1+1,step:1}));put(acc,head,sweep(P,secs[1] as P2[],()=>0,{s0,s1:s1+1,step:1,tile:3}))}
     }
