@@ -499,7 +499,7 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
               Vec3 tone{a[A_AR]*w/(su.x*.5f+1e-4f),a[A_AG]*w/(su.y*.5f+1e-4f),a[A_AB]*w/(su.z*.5f+1e-4f)};
               float mx=std::max(tone.x,std::max(tone.y,tone.z))+1e-4f;
               float tl=tone.x*.2126f+tone.y*.7152f+tone.z*.0722f;
-              float tb=std::clamp(.38f+tl*1.2f,.38f,1.15f);   // dark coated glass reflects less
+              float tb=std::clamp(.2f+tl*1.5f,.2f,1.15f);   // dark coated glass reflects less
               Vec3 tint{(.5f+.5f*tone.x/mx)*tb,(.5f+.5f*tone.y/mx)*tb,(.5f+.5f*tone.z/mx)*tb};
               float kk=(.35f+.65f*std::pow(1-NdV,4.f))*pane;
               cr=cr*(1-.85f*pane)+env.x*kk*tint.x;cg=cg*(1-.85f*pane)+env.y*kk*tint.y;cb=cb*(1-.85f*pane)+env.z*kk*tint.z;

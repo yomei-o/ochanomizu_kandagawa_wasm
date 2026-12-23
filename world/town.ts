@@ -220,7 +220,8 @@ const TONES:Record<Kind,number[]>={
   band:[0xf0f0ee,0xe2e4e6,0xd6dadc,0xeae6de],
 }
 // Hand-matched to the photo (PLATEAU keys): kind and colour of the buildings that matter most.
-const HAND:Record<string,{kind?:Kind,tone?:number}>={
+const HAND:Record<string,{kind?:Kind,tone?:number,fins?:number}>={
+  '13101-bldg-9607':{fins:0x4a4e54},                  // the black glass tower on the far left: pale vertical fins
   '13101-bldg-9349':{kind:'panel',tone:0x7a7c94},     // the hotel on the left: lavender-grey panels, slim windows
   '13101-bldg-8475':{kind:'grid',tone:0x6a6e72},      // dark grey square grid
   '13101-bldg-8174':{kind:'grid',tone:0x5a5e62},      // tall dark grey, black crown
@@ -475,6 +476,12 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         const ry=hash(hx,hz,49)*3;cbox(5.5,2.4,.15,cx,top+2.6,cz,ry,[0xe8e6e0,0xb83a2e,0x2a5a8a][Math.floor(hash(hx,hz,50)*3)])
         for(const u of [-2.2,0,2.2])cbox(.12,1.4,.12,cx+Math.cos(ry)*u,top+.7,cz-Math.sin(ry)*u,ry,0x5a5a56)
       }
+    }
+    // vertical fins up the whole face, every 1.5 m (the black tower on the photo's left edge)
+    if(hand?.fins!==undefined){
+      for(let i=0;i<pts.length;i++){const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<3)continue
+        const tx=(c2[0]-a[0])/l,tz=(c2[1]-a[1])/l,nx=tz,nz=-tx,ry=Math.atan2(tx,tz)-Math.PI/2
+        for(let t=.75;t<l-.3;t+=1.5)cbox(.12,h,.55,a[0]+tx*t+nx*.28,y0+h/2,a[1]+tz*t+nz*.28,ry,hand.fins)}
     }
     // a steel lattice frame on the roof (the dark grey building in the photo): posts, rings, braces
     if(b.key==='13101-bldg-9348'){
