@@ -38,8 +38,11 @@ static float fbm(float x,float y,float z,int oct){float s=0,a=.5f,n=0;for(int o=
 
 int main(int argc,char** argv){
   if(argc<4){fprintf(stderr,"overcast <sky.bin> <layer.rgba> <clear.bin> [clear]\n");return 1;}
-  const bool fair=argc>4&&std::string(argv[4])=="clear";
-  V3 sun=fair?V3{-.55f,.42f,.72f}:V3{-.45f,.75f,.48f};
+  // "spring": a clear early-April day: the sun high (about 52 deg) in the south-west, the blue
+  // milky with the spring haze (kasumi), whiter toward the horizon, a few thin wisps
+  const bool spring=argc>4&&std::string(argv[4])=="spring";
+  const bool fair=spring||(argc>4&&std::string(argv[4])=="clear");
+  V3 sun=spring?V3{-.6f,1.f,.5f}:fair?V3{-.55f,.42f,.72f}:V3{-.45f,.75f,.48f};
   {float l=std::sqrt(sun.x*sun.x+sun.y*sun.y+sun.z*sun.z);sun=sun*(1/l);}
   const float azSun=std::atan2(sun.z,sun.x);
   auto dirOf=[&](float u,float e){float az=azSun+(u-.5f)*6.2831853f;return V3{std::cos(e)*std::cos(az),std::sin(e),std::cos(e)*std::sin(az)};};
@@ -48,8 +51,8 @@ int main(int argc,char** argv){
   auto clear=[&](V3 d)->V3{
     float e=std::max(0.f,d.y);
     float mu=d.x*sun.x+d.y*sun.y+d.z*sun.z;
-    V3 zen=fair?V3{.34f,.42f,.82f}:V3{.5f,.62f,.92f},hor=fair?V3{.58f,.74f,.92f}:V3{.86f,.88f,.94f};
-    V3 c=mix(hor,zen,std::pow(e,.55f));
+    V3 zen=spring?V3{.3f,.44f,.88f}:fair?V3{.34f,.42f,.82f}:V3{.5f,.62f,.92f},hor=spring?V3{.74f,.82f,.92f}:fair?V3{.58f,.74f,.92f}:V3{.86f,.88f,.94f};
+    V3 c=mix(hor,zen,std::pow(e,spring?.6f:.55f));
     c=c+V3{.25f,.22f,.18f}*(std::pow(std::max(0.f,mu),8.f)*(fair?1.2f:.4f));
     return c*K;
   };
@@ -96,14 +99,16 @@ int main(int argc,char** argv){
     // mirror a clear blue there (the photo), while the view east stays veiled
     {float hl=std::sqrt(sun.x*sun.x+sun.z*sun.z)*std::sqrt(d.x*d.x+d.z*d.z)+1e-6f;
      float hd=(d.x*sun.x+d.z*sun.z)/hl,open=.75f*sstep(-.1f,.7f,hd);Av*=1-open;Aa*=1-open*.8f;}
+    // spring: only wisps of the veil and a few small cells, white, in the haze
+    if(spring){Av=Av*Av*.5f;Aa*=.3f;Lv=mix(Lv,V3{1.f,.99f,.98f}*((.95f+glow)*K),.7f);}
     float A=1-(1-Av)*(1-Aa);
     V3 Lp=Lv*(Av*(1-Aa))+La*Aa;
     V3 Lc=A>1e-5f?Lp*(1/A):V3{0,0,0};
     // toward the horizon the layers recede into haze
-    float haze=1-std::exp(-t/70000.f);
+    float haze=1-std::exp(-t/(spring?40000.f:70000.f));
     V3 hz=clear(V3{d.x,.02f,d.z});
-    Lc=mix(Lc,hz,haze*.8f);
-    A=A*(1-haze*.8f);
+    Lc=mix(Lc,hz,haze*(spring?.95f:.8f));
+    A=A*(1-haze*(spring?.95f:.8f));
     L=Lc*A;
     return A;
   };
@@ -188,6 +193,6 @@ int main(int argc,char** argv){
     }
   }
   {std::ofstream f(argv[1],std::ios::binary);f.write((char*)pano.data(),pano.size());}
-  printf("%s: layer %dx%d (scale %.2f), clear %dx%d, panorama %dx%d\n",fair?"clear":"overcast",CW,CH,S,QW,QH,PW,PH);
+  printf("%s: layer %dx%d (scale %.2f), clear %dx%d, panorama %dx%d\n",spring?"spring":fair?"clear":"overcast",CW,CH,S,QW,QH,PW,PH);
   return 0;
 }

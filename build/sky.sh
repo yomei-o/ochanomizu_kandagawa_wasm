@@ -8,7 +8,7 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p .cache build/native docs/data
 ${CXX:-c++} -O2 -std=c++17 -ffast-math -pthread tools/overcast.cpp -o build/native/overcast
-for n in overcast clear; do
+for n in overcast clear spring; do
   build/native/overcast docs/data/sky_$n.bin .cache/clouds_$n.rgba docs/data/clouds_${n}_clear.bin $n
   (cd bake && node clouds-webp.mjs ../.cache/clouds_$n.rgba ../docs/data/clouds_$n.webp)
 done

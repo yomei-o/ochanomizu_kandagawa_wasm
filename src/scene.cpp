@@ -367,7 +367,7 @@ Vec3 GIGrid::sample(Vec3 p,Vec3 n,float dx,float dz,float& inside) const {
 // ---- eras: a summer afternoon, an evening, a snowy winter day.
 // The station's tracks run north (-z) to south (+z); east is +x.
 static void setupEra(Era& e) {
-  if(e.name=="clear"){
+  if(e.name=="clear"||e.name=="spring"){
     // A clear late-autumn afternoon: the sun low in the south-west behind the right bank.
     // (the photo: the west faces lit, the sun low behind the photographer's right, ~230 deg, 24 deg up: not in the glass towers' mirror)
     e.sun=normalize({-.7f,.4f,.58f});e.sunPower={9.5f,8.3f,6.6f};
@@ -379,6 +379,15 @@ static void setupEra(Era& e) {
     e.agx=true;e.autoExposure=true;e.aeBias=.15f;
     e.shadowTint={1.f,1.f,1.02f};e.lightTint={1.07f,1.f,.9f};e.scurve=.35f;e.lift=.25f;
     e.horizonHaze=.8f;e.horizonTint={.85f,1.08f,1.32f};
+    if(e.name=="spring"){
+      // A clear day in early April, the cherries in bloom: the sun high in the south-west (about
+      // 52 deg, tools/overcast.cpp), whiter light, a milky spring haze (kasumi) over the town,
+      // the blue paler and whiter toward the horizon, the shadows softer (more sky).
+      e.sun=normalize({-.6f,1.f,.5f});e.sunPower={8.6f,8.2f,7.4f};
+      e.fog={.8f,.82f,.86f};e.fogDensity=.0009f;e.skyGain=1.5f;
+      e.skySat=1.9f;e.horizonHaze=.9f;e.horizonTint={.92f,1.03f,1.14f};
+      e.lightTint={1.04f,1.f,.95f};e.shadowTint={1.f,1.f,1.03f};e.glow={.16f,.15f,.14f};e.bloom=.1f;e.sat=1.f;
+    }
   }else{
     // Overcast (both reference photos): a bright, even sky, the sun a faint glow through the
     // cloud in the south-west; soft light from above, no hard shadows.

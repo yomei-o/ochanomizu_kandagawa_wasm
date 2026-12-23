@@ -87,27 +87,32 @@ async function main(){
   document.body.prepend(renderer.domElement)
   say('地形と建物のデータを読み込み中')
   base.path='../'
+  // as the WASM page: spring (the cherries in bloom) unless ?season=autumn; ?sky=overcast
   const SKY=params.get('sky')==='overcast'?'overcast':'clear'
-  const skyB=await bin(`../data/sky_${SKY}.bin`)
-  const {world,models,timetable}=await loadWorld(browserIO,s=>say('組み立て中: '+s),{normals:true})
+  const WSEASON:'spring'|'autumn'=params.get('season')==='autumn'?'autumn':'spring'
+  const SPRING=SKY==='clear'&&WSEASON==='spring'
+  const SKYN=SKY==='overcast'?'overcast':SPRING?'spring':'clear'
+  const skyB=await bin(`../data/sky_${SKYN}.bin`)
+  const {world,models,timetable}=await loadWorld(browserIO,s=>say('組み立て中: '+s),{normals:true,season:WSEASON})
   const scene=new T.Scene()
   const sky=skyTexture(skyB)
   scene.environment=sky;scene.environmentIntensity=1
   // overcast: a faint, high sun from the south-west through the cloud (clear: low, bright)
-  const sunDir=SKY==="clear"?new T.Vector3(-.7,.4,.58).normalize():new T.Vector3(-.45,.75,.48).normalize()
+  // spring: high (about 52 deg) in the south-west (src/scene.cpp)
+  const sunDir=SPRING?new T.Vector3(-.6,1,.5).normalize():SKY==="clear"?new T.Vector3(-.7,.4,.58).normalize():new T.Vector3(-.45,.75,.48).normalize()
   // the panorama's columns start at the sun's azimuth (u = .5 there): turn the environment to match
   scene.environmentRotation.set(0,Math.atan2(sunDir.z,sunDir.x),0)
-  const skyDome=await cloudSky(sky,sunDir,SKY,SKY==='clear'?1.15:.62,SKY==='clear'?2.2:1.3)
+  const skyDome=await cloudSky(sky,sunDir,SKYN,SKY==='clear'?1.15:.62,SPRING?1.9:SKY==='clear'?2.2:1.3)
   scene.add(skyDome)
   const sun=new T.DirectionalLight(0xfff2e0,SKY==='clear'?3.2:.6)
   sun.castShadow=true;sun.shadow.mapSize.set(4096,4096)
   const S=220;Object.assign(sun.shadow.camera,{left:-S,right:S,top:S,bottom:-S,near:1,far:1200})
   sun.shadow.bias=-.0004;sun.shadow.normalBias=.06;sun.shadow.radius=6
   scene.add(sun,sun.target)
-  scene.fog=new T.FogExp2(0xb8bcc4,.0006)
+  scene.fog=SPRING?new T.FogExp2(0xc4cad4,.0006):new T.FogExp2(0xb8bcc4,.0006)   // spring: the haze (kasumi)
   scene.add(world)
   if(params.get('gi')!=='0'){
-    try{const gi=parseGI(await bin(`../data/gi_${SKY}.bin`));console.log('gi materials',applyGI(world,gi,Number(params.get('gis')??.87)))}catch(e){console.warn('no gi',e)}
+    try{const gi=parseGI(await bin(`../data/gi_${SKY==='overcast'?(WSEASON==='spring'?'overcast_spring':'overcast'):SKYN}.bin`));console.log('gi materials',applyGI(world,gi,Number(params.get('gis')??.87)))}catch(e){console.warn('no gi',e)}
   }
   // the river as a mirror (the WASM renderer draws a reflection pass the same way)
   world.traverse(o=>{if(o instanceof T.Mesh&&(o.material as any).userData?.water){
@@ -250,13 +255,42 @@ async function main(){
   })
   const keys=new Set<string>()
   addEventListener('keydown',e=>{keys.add(e.code);if(e.code==='KeyT'){tTrain=0;placeTrains()}
-    if(e.code==='KeyY'){const p=new URLSearchParams(location.search);if(SKY==='clear')p.set('sky','overcast');else p.delete('sky');location.search=p.toString()}})
+    if(e.code==='KeyY'){const p=new URLSearchParams(location.search);if(SKY==='clear')p.set('sky','overcast');else p.delete('sky');location.search=p.toString()}
+    if(e.code==='KeyK'){const p=new URLSearchParams(location.search);if(WSEASON==='spring')p.set('season','autumn');else p.delete('season');location.search=p.toString()}})
   addEventListener('keyup',e=>keys.delete(e.code))
   renderer.domElement.addEventListener('click',()=>renderer.domElement.requestPointerLock?.())
   addEventListener('mousemove',e=>{
     if(document.pointerLockElement!==renderer.domElement)return
     look.yaw+=e.movementX*.0022;look.pitch=Math.max(-1.4,Math.min(1.4,look.pitch-e.movementY*.0022))
   })
+  // Cherry petals drifting in the air (spring; as src/render.cpp petals): a sparse drift in a
+  // 40 m box of air that follows the camera and wraps, falling slowly and turning. ?petals=0: off
+  const petals=WSEASON==='spring'&&params.get('petals')!=='0'?(()=>{
+    const N=1400,a=new Float32Array(N*4)
+    for(let i=0;i<N*4;i++)a[i]=Math.random()
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(N*3),3));g.setAttribute('seed',new T.BufferAttribute(a,4))
+    const m=new T.ShaderMaterial({transparent:true,depthWrite:false,
+      uniforms:{time:{value:0},scale:{value:renderer.domElement.height*.5/Math.tan(camera.fov*Math.PI/360)}},
+      vertexShader:`attribute vec4 seed;uniform float time,scale;varying float vFace,vFade,vAng;
+        void main(){
+          float B=40.,BY=20.,ph=seed.w*40.,vy=.35+.3*seed.w;
+          vec3 p=vec3(seed.x*B+.6*sin(time*(.5+seed.w*.6)+ph)+.55*time,seed.y*BY-vy*time+.15*sin(time*1.7+ph),seed.z*B+.5*cos(time*(.4+seed.w*.5)+ph*1.3)+.2*time);
+          vec3 w=p-cameraPosition;w-=vec3(B,BY,B)*floor(w/vec3(B,BY,B)+.5);
+          vec4 mv=viewMatrix*vec4(cameraPosition+w,1.);
+          gl_Position=projectionMatrix*mv;
+          float z=-mv.z;vFade=clamp((B*.5-length(w))/5.,0.,1.)*clamp((z-.4)/.6,0.,1.);
+          vFace=.25+.75*abs(sin(time*(2.2+2.5*seed.x)+ph*3.));vAng=ph+time*(.8+seed.y);
+          gl_PointSize=clamp(2.*(.006+.003*seed.w)*scale/max(z,.1),1.,12.);
+        }`,
+      fragmentShader:`varying float vFace,vFade,vAng;
+        void main(){
+          vec2 u=gl_PointCoord*2.-1.;float c=cos(vAng),s=sin(vAng);u=vec2(u.x*c+u.y*s,-u.x*s+u.y*c);
+          u/=vec2(.55+.45*vFace,1.1-.3*vFace);float d2=dot(u,u);if(d2>=1.)discard;
+          vec3 col=vec3(246.-14.*(1.-vFace),228.-30.*(1.-vFace),234.-22.*(1.-vFace))/255.;
+          gl_FragColor=vec4(col,.9*vFade*(1.-d2*d2));
+        }`})
+    const pts=new T.Points(g,m);pts.frustumCulled=false;pts.renderOrder=5;scene.add(pts);return pts
+  })():null
   const animate=params.get('still')===null
   let last=performance.now(),frames=0
   function frame(now:number){
@@ -274,6 +308,7 @@ async function main(){
     const c=camera.position.clone().addScaledVector(f,S*.6)
     sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,500)
     skyDome.position.copy(camera.position)
+    if(petals){petals.position.copy(camera.position);(petals.material as T.ShaderMaterial).uniforms.time.value=now/1000}
     composer.render(dt)
     if(++frames===4){document.body.classList.add('ready');(window as any).__ready=true}
     requestAnimationFrame(frame)

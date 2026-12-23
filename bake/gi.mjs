@@ -38,11 +38,11 @@ let elevSun=(.5-(Math.floor(at/skyW)+.5)/skyH)*Math.PI
 const share=a=>{const s=new SharedArrayBuffer(a.byteLength);new Uint8Array(s).set(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));return s}
 const posS=share(pos),albS=share(alb)
 const {GI:G}=frame
-const S0=SKY==="clear"?[-.7,.4,.58]:[-.45,.75,.48],sunL=Math.hypot(...S0),sun=S0.map(v=>v/sunL)
+const S0=SKY==="spring"?[-.6,1,.5]:SKY==="clear"?[-.7,.4,.58]:[-.45,.75,.48],sunL=Math.hypot(...S0),sun=S0.map(v=>v/sunL)
 // SEASON=winter: the overcast snow era (src/scene.cpp 'snow'), written to gi_winter.bin.
 const WINTER=true   // the engine finds no sun in our panoramas: never tilt them
 if(WINTER)elevSun=Math.asin(sun[1])   // an overcast sky has no sun to line up: no tilt   // an overcast sky has no sun to line up: no tilt
-const P={...G,D:[1,0],N:[0,-1],sun,sunE:SKY==='clear'?[9.5,8.4,6.9]:[1.1,1.05,1.0],skyGain:SKY==='clear'?1.3:1.15,uSun:.5,elevSun,
+const P={...G,D:[1,0],N:[0,-1],sun,sunE:SKY==='spring'?[8.6,8.2,7.4]:SKY==='clear'?[9.5,8.4,6.9]:[1.1,1.05,1.0],skyGain:SKY==='spring'?1.5:SKY==='clear'?1.3:1.15,uSun:.5,elevSun,
   rays:Number(process.env.RAYS??24),ambient:[1.9,2.05,2.3]}
 const total=G.nu*G.nv*G.ny
 async function pass(n,prev){
@@ -74,7 +74,7 @@ for(let it=0;it<6;it++)for(let k=0;k<total;k++)if(g[k*18]<0){
 for(let k=0;k<total;k++)if(g[k*18]<0)for(let q=0;q<18;q++)g[k*18+q]=0
 const head=Buffer.alloc(40);head.write('HGI2');head.writeUInt32LE(G.nu,4);head.writeUInt32LE(G.nv,8);head.writeUInt32LE(G.ny,12)
 ;[G.u0,G.v0,G.y0,G.pu,G.pv,G.py].forEach((v,i)=>head.writeFloatLE(v,16+i*4))
-const giOut=`gi_${SKY}.bin`
+const giOut=`gi_${SKY}${SKY==='overcast'&&process.env.WSEASON==='spring'?'_spring':''}.bin`
 // half floats (HGI2): the same values at half the size
 const half=new Uint16Array(g.length)
 {const f=new Float32Array(1),u=new Uint32Array(f.buffer)

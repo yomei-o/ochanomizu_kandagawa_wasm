@@ -1697,4 +1697,60 @@ void tonemap(const Scene& s,int ei,Frame& f) {
   });
 }
 
+// Cherry petals in the air: a sparse drift in a box of air 40 m across that moves with the
+// camera and wraps, so each petal stays put in the world as you walk. A petal falls slowly
+// (about 0.5 m/s), drifts on the breeze and sways, and turns over as it goes: its outline
+// flattens and widens and its face flashes pale (lit) and pinker (edge-on, in its own shade).
+void petals(Frame& f,float time,float density) {
+  if(density<=0||!f.cur.valid)return;
+  const Frame::View& V=f.cur;
+  const int W=f.w,H=f.h;
+  const float B=40,BY=20;
+  const int N=(int)(1400*density);
+  const float pxPerM=V.fy*H*.5f;
+  auto h1=[](uint32_t x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;return (x&0xffffff)/16777216.f;};
+  for(int i=0;i<N;i++){
+    uint32_t k=(uint32_t)i*5u+7u;
+    float hx=h1(k),hy=h1(k+1),hz=h1(k+2),hs=h1(k+3),ha=h1(k+4);
+    float vy=.35f+.3f*hs,ph=hs*40;
+    float px=hx*B+.6f*std::sin(time*(.5f+hs*.6f)+ph)+.55f*time,py=hy*BY-vy*time+.15f*std::sin(time*1.7f+ph),pz=hz*B+.5f*std::cos(time*(.4f+hs*.5f)+ph*1.3f)+.2f*time;
+    float wx=px-V.pos.x,wy=py-V.pos.y,wz=pz-V.pos.z;
+    wx-=B*std::floor(wx/B+.5f);wy-=BY*std::floor(wy/BY+.5f);wz-=B*std::floor(wz/B+.5f);
+    float z=-(wx*V.back.x+wy*V.back.y+wz*V.back.z);
+    if(z<.4f)continue;
+    float dist=std::sqrt(wx*wx+wy*wy+wz*wz);
+    float fade=std::clamp((B*.5f-dist)/5.f,0.f,1.f)*std::clamp((z-.4f)/.6f,0.f,1.f);
+    if(fade<=0)continue;
+    float x=(wx*V.right.x+wy*V.right.y+wz*V.right.z)*V.fx,y=(wx*V.up.x+wy*V.up.y+wz*V.up.z)*V.fy;
+    float q=1/z,sx=(x*q*.5f+.5f)*W,sy=(.5f-y*q*.5f)*H;
+    // the turn: the petal's face toward us (1) or edge-on (0)
+    float spin=std::sin(time*(2.2f+2.5f*ha)+ph*3),face=.25f+.75f*std::fabs(spin);
+    float rad=(.006f+.003f*hs)*pxPerM*q;
+    float a=.9f*fade;
+    if(rad<.7f){a*=rad*rad/.49f;rad=.7f;}
+    rad=std::min(rad,6.f);
+    if(a<.02f)continue;
+    float rx=rad*(.55f+.45f*face),ry=rad*(1.1f-.3f*face);
+    float ang=ph+time*(.8f+ha);float ca=std::cos(ang),sa=std::sin(ang);
+    float ext=std::max(rx,ry);
+    int x0=std::max(0,(int)std::floor(sx-ext)),x1=std::min(W-1,(int)std::ceil(sx+ext));
+    int y0=std::max(0,(int)std::floor(sy-ext)),y1=std::min(H-1,(int)std::ceil(sy+ext));
+    if(x0>x1||y0>y1)continue;
+    // pale pink-white lit, pinker in its own shade
+    float lr=246-14*(1-face),lg=228-30*(1-face)-6*hs,lb=234-22*(1-face);
+    for(int yy=y0;yy<=y1;yy++)for(int xx=x0;xx<=x1;xx++){
+      size_t idx=(size_t)yy*W+xx;
+      if(f.depth[idx]>q)continue;
+      float ux=xx+.5f-sx,uy=yy+.5f-sy;
+      float dx=(ux*ca+uy*sa)/rx,dy=(-ux*sa+uy*ca)/ry,d2=dx*dx+dy*dy;
+      if(d2>=1)continue;
+      float c=a*(1-d2*d2);
+      uint32_t p=f.rgba[idx];
+      float r=p&255,g=(p>>8)&255,b=(p>>16)&255;
+      r+=(lr-r)*c;g+=(lg-g)*c;b+=(lb-b)*c;
+      f.rgba[idx]=0xff000000u|(uint32_t)r|((uint32_t)g<<8)|((uint32_t)b<<16);
+    }
+  }
+}
+
 } // namespace tp

@@ -2,15 +2,100 @@
 // the shrubs on the slope above the Marunouchi tracks, the station's planting. Crowns are
 // clumps of leaf cards (never spheres), with trunks and a few branches.
 import * as T from 'three'
-import { leafy, leafMat, random, at as place, bunch } from '../scene/kit'
+import { leafy, leafMat, random, at as place, bunch, canvasMat } from '../scene/kit'
+import { SEASON } from './season'
 import type { Lines } from './osm'
 import type { Ground } from './ground'
 import { MARU } from './canyon'
+import { WATER } from './frame'
 import { roofTrees } from './town'
 
 export const greenStats:{kept:number,dropped:number,trees:[number,number][]}={kept:0,dropped:0,trees:[]}
 type Tree={x:z,z:number,h:number,w:number,tone:'green'|'autumn'|'dark',y?:number}
 type z=number
+
+// Cherry blossom (somei-yoshino in full bloom): clusters of small five-petalled flowers, very pale
+// pink, almost white, pinker at the centre; lit through (the blossom glows against the light).
+const blossomMats=new Map<number,T.MeshStandardMaterial>()
+function blossomMat(tone:number){
+  let m=blossomMats.get(tone)
+  if(m)return m
+  const col={r:(tone>>16)&255,g:(tone>>8)&255,b:tone&255}
+  m=canvasMat(128,128,(c,w,h)=>{
+    const r=random(77)
+    c.clearRect(0,0,w,h)
+    for(let k=0;k<16;k++){
+      const cx=14+r()*100,cy=14+r()*100
+      for(let i=0;i<9;i++){
+        const x=cx+(r()-.5)*22,y=cy+(r()-.5)*22,R=2.6+r()*2.2,sh=.8+r()*.35
+        c.fillStyle=`rgb(${Math.min(255,col.r*sh)|0},${Math.min(255,col.g*sh)|0},${Math.min(255,col.b*sh)|0})`
+        for(let p=0;p<5;p++){const a=p*1.2566+r()*.3;c.beginPath();c.arc(x+Math.cos(a)*R*.7,y+Math.sin(a)*R*.7,R*.62,0,7);c.fill()}
+        c.fillStyle=`rgba(200,90,120,.55)`;c.beginPath();c.arc(x,y,R*.3,0,7);c.fill()
+      }
+    }
+  },{rough:.9})
+  m.alphaTest=.5;m.side=T.DoubleSide;m.userData.organic=true;m.userData.gain=1.35
+  m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
+  blossomMats.set(tone,m)
+  return m
+}
+
+// Fallen petals (spring): drifts on the water by the banks (hanaikada, the petal rafts), and a
+// thin pink line along the kerbs and gutters of the streets under the cherries.
+function petalMat(){
+  const m=canvasMat(256,128,(c,w,h)=>{
+    const r=random(31)
+    c.clearRect(0,0,w,h)
+    for(let i=0;i<900;i++){
+      // denser along the middle of the strip, thinning to its edges
+      const x=r()*w,v=(r()+r()+r())/3,y=v*h,R=1.6+r()*1.6,sh=.82+r()*.3
+      c.fillStyle=`rgb(${Math.min(255,214*sh)|0},${Math.min(255,184*sh)|0},${Math.min(255,192*sh)|0})`
+      c.beginPath();c.ellipse(x,y,R,R*.6,r()*3.14,0,7);c.fill()
+    }
+  },{rough:.85})
+  m.alphaTest=.5;m.side=T.DoubleSide
+  m.map!.generateMipmaps=false;m.map!.minFilter=T.LinearFilter
+  return m
+}
+function fallenPetals(g:T.Group,L:Lines,ground:Ground){
+  const r=random(57),quads:T.BufferGeometry[]=[]
+  const strip=(x:number,y:number,z:number,dx:number,dz:number,len:number,wid:number)=>{
+    const q=new T.PlaneGeometry(len,wid);q.rotateX(-Math.PI/2);q.rotateY(-Math.atan2(dz,dx))
+    q.translate(x,y,z);q.userData.keepUV=true
+    const na=q.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,0,1,0)
+    quads.push(q)
+  }
+  // rafts on the water: along both banks, in patches, a metre or three out from the wall
+  for(const [B,O] of [[L.riverN,L.riverS],[L.riverS,L.riverN]] as const){
+    const s0=B.project(-40,-10).s,s1=B.project(260,140).s
+    for(let s=Math.min(s0,s1);s<Math.max(s0,s1);s+=1.2+r()*1.8){
+      if(Math.sin(s*.11+B.len)*.5+.5<.25)continue
+      const a=B.at(s),nx=a.dz,nz=-a.dx
+      const sg=O.project(a.x+nx*3,a.z+nz*3).dist<O.project(a.x-nx*3,a.z-nz*3).dist?1:-1
+      const o=.6+r()*2.6
+      const ang=(r()-.5)*1.2,ca=Math.cos(ang),sa=Math.sin(ang)
+      strip(a.x+nx*o*sg,WATER+.02,a.z+nz*o*sg,a.dx*ca-a.dz*sa,a.dz*ca+a.dx*sa,.9+r()*1.8,.5+r()*.8)
+    }
+  }
+  // single petals and small clumps scattered over the water between
+  {const N=L.riverN,S0=N.project(-40,-10).s,S1=N.project(260,140).s
+   for(let i=0;i<300;i++){
+     const s=Math.min(S0,S1)+r()*Math.abs(S1-S0),a=N.at(s),o=L.riverS.project(a.x,a.z).dist
+     const nx=a.dz,nz=-a.dx,sg=L.riverS.project(a.x+nx*3,a.z+nz*3).dist<o?1:-1,f=.1+r()*.8
+     const ang=r()*6.28
+     strip(a.x+nx*o*f*sg,WATER+.02,a.z+nz*o*f*sg,Math.cos(ang),Math.sin(ang),.3+r()*.5,.2+r()*.3)
+   }}
+  // the kerbs of Sotobori-dori and the street along the north bank
+  for(const [P,off] of [[L.sotobori,7.3],[L.sotobori,-7.3],[L.riverN,17.4]] as const){
+    const K=P.offset(off,2)
+    for(let s=0;s<K.len;s+=1.5){
+      const a=K.at(s);if(a.x<-60||a.x>260||Math.abs(a.z)>200)continue
+      if(r()<.3)continue
+      strip(a.x,ground.height(a.x,a.z)+.04,a.z,a.dx,a.dz,1.6,.25+r()*.2)
+    }
+  }
+  bunch(g,petalMat(),quads)
+}
 
 export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:number)=>boolean=()=>true){
   const r=random(91)
@@ -56,6 +141,12 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   // (the crown's trunk clear by a metre; world/build.ts treeClear)
   const n0=trees.length
   for(let i=trees.length-1;i>=0;i--)if(!clear(trees[i].x,trees[i].z,1))trees.splice(i,1)
+  // spring: the cherries stand out among the trees in bloom: more of the big trees on the left
+  // bank and the street trees are cherries (a hash of the place, so nothing else moves)
+  if(SEASON==='spring')for(const t of trees){
+    const hsh=Math.abs(Math.sin(t.x*12.9898+t.z*78.233)*43758.5453)%1
+    if(t.h>=5&&t.tone!=='autumn'&&hsh<.4&&!(Math.abs(t.x-85)<13&&Math.abs(t.z+6)<13))t.tone='autumn'
+  }
   trees.push(...roofTrees)
   // the dressed-stone bank between the Marunouchi tracks and the river (world/rail.ts): weeds and
   // a few shrubs rooted in its joints (the photo: a big green bush low on it, tufts along it)
@@ -74,14 +165,17 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
   for(const t of trees){
     const y=t.y!==undefined?t.y:t.x>-12&&t.x<82&&t.h<7?MARU-.4+Math.max(0,ground.height(t.x,t.z)-MARU)*.5:ground.height(t.x,t.z)
     trunks.push(place(tr,t.x,y,t.z,1.6,t.h*.55,1.6))
-    const tgt=t.tone==='autumn'?outA:out
+    const SPR=SEASON==='spring'
+    const tgt=t.tone==='autumn'&&(!SPR||t.h>=5)?outA:out
     if(t.h>=5){
       // A full, rounded crown (zelkova, cherry): a dome of many small leaf cards over a shell
       // of the crown's ellipsoid, thick at the skin and thinning inside, the inner ones dark and
       // the sunlit skin bright; lit as one crown (normals from its centre). A few main limbs show
       // under it. Autumn crowns: thinner, the twigs between.
       const R=t.w,ch=t.h*.62,cy=y+t.h-ch*.55,cx=t.x,cz=t.z
-      const keep=t.tone==='autumn'?.6:1
+      // autumn: the reddening crowns thin; spring: the cherries a dense cloud of blossom, the
+      // other trees' new leaves lighter and thinner than in summer
+      const keep=SPR?(t.tone==='autumn'?1.05:.8):t.tone==='autumn'?.6:1
       const nCard=Math.round(R*R*ch*5.5*keep)
       const sun=new T.Vector3(.45,.75,.48).normalize()
       for(let k=0;k<nCard;k++){
@@ -121,10 +215,13 @@ export function buildGreen(L:Lines,ground:Ground,clear:(x:number,z:number,r:numb
     }
   }
   const g=new T.Group()
-  const greens=[0x24331c,0x3a4f2a,0x4f6636,0x67784a],autumns=[0x4a3626,0x6e4c30,0x8a6638,0x7a7046]
+  const SPR=SEASON==='spring'
+  const greens=SPR?[0x2e4220,0x48622a,0x66843a,0x86a24c]:[0x24331c,0x3a4f2a,0x4f6636,0x67784a],autumns=[0x4a3626,0x6e4c30,0x8a6638,0x7a7046]
+  const blossom=[0xb48e9c,0xd6b4c0,0xeccfd8,0xf6e4ea]
   out.forEach((l,i)=>bunch(g,leafMat(greens[i]),l))
-  outA.forEach((l,i)=>bunch(g,leafMat(autumns[i]),l))
+  outA.forEach((l,i)=>bunch(g,SPR?blossomMat(blossom[i]):leafMat(autumns[i]),l))
   bunch(g,new T.MeshStandardMaterial({color:0x3b3128,roughness:.9}),trunks)
+  if(SPR)fallenPetals(g,L,ground)
   g.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true}})
   return g
 }

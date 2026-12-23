@@ -3,6 +3,7 @@
 // road), and the ivy that covers them. Shapes follow the OSM river outline; heights the
 // GSI DEM and the photos.
 import * as T from 'three'
+import { SEASON } from './season'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Path, sweep, type P2 } from './path'
 import type { Lines } from './osm'
@@ -456,20 +457,24 @@ export function buildCanyon(L:Lines,B:Banks){
   }
   // Ivy: dense on the south (station) bank, patchy on the north.
   // (the photo: yellow-green and olive, a few leaves turning; the shade on the wall is blue sky)
-  const tones=[0x606c26,0x7e9432,0xaabc44,0xc8b452,0x3e4c22,0xb4ac78]
+  // spring (early April): the vine just leafing out, fresh light green, sparser, the grey wall
+  // and the bare stems showing through; no yellowing
+  const SPR=SEASON==='spring'
+  const tones=SPR?[0x46552a,0x5a7034,0x72883e,0x86984c,0x384622,0x727e56]:[0x606c26,0x7e9432,0xaabc44,0xc8b452,0x3e4c22,0xb4ac78]
+  const cv=(c:number)=>SPR?c-.12:c
   const iv:T.BufferGeometry[][]=[[],[],[],[],[],[]]
   const fS=faceOf(L.riverS,-1,B.south,SB),fN=faceOf(L.riverN,1,B.north,.9)
   const keep=maruKeepOut(L)
-  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45,avoid:keep})
-  ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:.42,seed:6,density:1.6,avoid:keep})
-  ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:.55,seed:7,drape:.3,avoid:keep})
+  ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:cv(.76),seed:5,drape:.6,density:2.6,curtains:.45,avoid:keep})
+  ivyCover(iv,fS,L.riverS.project(300,170).s,L.riverS.project(560,320).s,{cover:cv(.42),seed:6,density:1.6,avoid:keep})
+  ivyCover(iv,fN,L.riverN.project(-30,-25).s,L.riverN.project(80,15).s,{cover:cv(.55),seed:7,drape:.3,avoid:keep})
   {
     const sx=(P:Path,x:number)=>{let lo=0,hi=P.len;for(let k=0;k<40;k++){const m=(lo+hi)/2;if(P.at(m).x<x)lo=m;else hi=m}return lo}
     const sA=sx(L.riverN,STEP_X0),sB=sx(L.riverN,STEP_X1)
     const fNs=faceOf(L.riverN,1,s=>B.north(s)-STEP_DROP,.25)
-    ivyCover(iv,fN,L.riverN.project(80,15).s,sA,{cover:.38,seed:8,density:1.8,avoid:keep})
-    ivyCover(iv,fNs,sA,sB,{cover:.3,seed:9,density:1.6,avoid:keep})
-    ivyCover(iv,fN,sB,L.riverN.project(560,290).s,{cover:.38,seed:10,density:1.8,avoid:keep})
+    ivyCover(iv,fN,L.riverN.project(80,15).s,sA,{cover:cv(.38),seed:8,density:1.8,avoid:keep})
+    ivyCover(iv,fNs,sA,sB,{cover:cv(.3),seed:9,density:1.6,avoid:keep})
+    ivyCover(iv,fN,sB,L.riverN.project(560,290).s,{cover:cv(.38),seed:10,density:1.8,avoid:keep})
   }
   console.log('ivy cards',iv.map(l=>l.length).join(' '))
   iv.forEach((list,i)=>mergeInto(g,ivyMat(tones[i],3+i),list))

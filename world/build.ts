@@ -10,6 +10,7 @@ import { buildRail } from './rail'
 import { buildTown } from './town'
 import { buildBridge } from './bridge'
 import { buildGreen } from './green'
+import { setWorldSeason, type WorldSeason } from './season'
 import { buildRoads, WIDTH } from './roads'
 import { carModel, timetable, placeCars, type CarModel } from './trains'
 import { PHOTO_VIEW, HB, WATER } from './frame'
@@ -81,8 +82,9 @@ function sotoboriProfile(L:Lines,ground:Ground){
   return (x:number,z:number)=>{const s=Math.max(0,Math.min(R.len,R.project(x,z).s))/step,i=Math.min(n-2,Math.floor(s)),f=s-i;return prof[i]*(1-f)+prof[i+1]*f}
 }
 
-export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{},opts:{normals?:boolean,detail?:number}={}){
+export async function loadWorld(io:IO,step:(s:string)=>void|Promise<void>=()=>{},opts:{normals?:boolean,detail?:number,season?:WorldSeason}={}){
   setSeason('summer')
+  setWorldSeason(opts.season??'spring')
   const [nearB,farB,osm,plateau,nearP,farP]=await Promise.all([
     io.bin('dem_near.bin'),io.bin('dem_far.bin'),io.json('osm.json') as Promise<Osm>,io.json('plateau.json'),io.image('photo_near.jpg'),io.image('photo_far.jpg')])
   await loadSurfaces(io.texture,opts.normals)

@@ -273,6 +273,9 @@ struct CarInst { int model; float m[12]; };
 // mirrored camera into `mirror`, when given), then tone map into f.rgba.
 DrawStats render(const Scene& s,int era,const Camera& cam,Frame& f,const std::vector<CarInst>& cars,Frame* mirror,float time);
 void tonemap(const Scene& s,int era,Frame& f);
+// Cherry petals drifting in the air (spring): drawn over the tone-mapped frame, hidden behind
+// anything nearer; density 1 = a light, sparse drift.
+void petals(Frame& f,float time,float density);
 void setThreads(int n);   // render / tonemap workers, including the caller
 int threadCount();
 void parallelFor(int n,const std::function<void(int)>& f);   // f(0..n-1) on the workers

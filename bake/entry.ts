@@ -19,9 +19,11 @@ const io:IO={
 export async function bake(out:string) {
   const t0=Date.now()
   const log=(s:string)=>console.log(((Date.now()-t0)/1000).toFixed(1)+'s',s)
-  const {world,models,timetable,walkways,obstacles}=await loadWorld(io,log)
-  // SKY=clear: the clear-sky era (the page's default), else the overcast 'day'
-  const eras:Record<string,any>={[process.env.SKY==='clear'?'clear':'day']:world}
+  // SKY=spring: the spring day (the page's default; the cherries in bloom); SKY=clear: the clear
+  // late-autumn afternoon of the photo; else the overcast 'day' (WSEASON=spring|autumn, autumn default)
+  const SKY=process.env.SKY,season=SKY==='spring'?'spring':SKY==='clear'?'autumn':process.env.WSEASON==='spring'?'spring':'autumn'
+  const {world,models,timetable,walkways,obstacles}=await loadWorld(io,log,{season})
+  const eras:Record<string,any>={[SKY==='clear'||SKY==='spring'?SKY:'day']:world}
   for(const m of models)eras['car:'+m.name]=m.group
   const sink=new FileSink()
   await walkScene(eras,{obstacles,walkways,layout:wasmLayout()},sink)

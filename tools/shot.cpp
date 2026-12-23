@@ -36,10 +36,10 @@ int main(int argc,char** argv) {
     for(size_t i=0;i<sc.eras.size();i++){
       auto& e=sc.eras[i];
       if(!sc.isWorldEra((int)i))continue;
-      auto sk=readFile(c.docs+"/data/sky_"+(e.name=="clear"?"clear":"overcast")+".bin");
+      std::string nm=e.name=="clear"||e.name=="spring"?e.name:"overcast";
+      auto sk=readFile(c.docs+"/data/sky_"+nm+".bin");
       if(!tp::loadSky(sk.data(),sk.size(),e.sky))fprintf(stderr,"sky %s?\n",e.name.c_str());
       // the baked cloud layer (optional)
-      std::string nm=e.name=="clear"?"clear":"overcast";
       auto L=readFile(c.docs+"/../.cache/clouds_"+nm+".rgba"),C=readFile(c.docs+"/data/clouds_"+nm+"_clear.bin");
       if(L.size()>24&&!C.empty()&&!getenv("NOCLOUDS")){
         uint32_t w,h;float e0,e1,S;memcpy(&w,&L[4],4);memcpy(&h,&L[8],4);memcpy(&e0,&L[12],4);memcpy(&e1,&L[16],4);memcpy(&S,&L[20],4);
@@ -49,7 +49,7 @@ int main(int argc,char** argv) {
   };
   if(!tp::parseScene(data.data(),data.size(),scene,onEras,&ctx)){fprintf(stderr,"%s\n",scene.error.c_str());return 1;}
   data.clear();data.shrink_to_fit();
-  {auto g=readFile(docs+"/data/gi_"+(era=="clear"?"clear":"overcast")+".bin");if(!g.empty()&&!getenv("NOGI")&&tp::loadGI(g.data(),g.size(),scene.gi))printf("gi grid %dx%dx%d\n",scene.gi.nu,scene.gi.nv,scene.gi.ny);}
+  {auto g=readFile(getenv("GIFILE")?std::string(getenv("GIFILE")):docs+"/data/gi_"+(era=="clear"||era=="spring"?era:"overcast")+".bin");if(!g.empty()&&!getenv("NOGI")&&tp::loadGI(g.data(),g.size(),scene.gi))printf("gi grid %dx%dx%d\n",scene.gi.nu,scene.gi.nv,scene.gi.ny);}
   lap("parsed, clustered");
   if(getenv("TEXINFO"))for(auto& t:scene.textures){double r=0,g=0,b=0;for(uint32_t p:t.mips[0]){r+=p&255;g+=(p>>8)&255;b+=(p>>16)&255;}size_t n=t.mips[0].size();printf("tex %s %dx%d flipY%d srgb%d mean %.0f %.0f %.0f\n",t.name.c_str(),t.w,t.h,t.flipY,t.srgb,r/n,g/n,b/n);}
   printf("%zu clusters, %zu triangles, %zu vertices (%.0f MiB)\n",scene.clusters.size(),scene.triangles,
@@ -81,6 +81,7 @@ int main(int argc,char** argv) {
   f.frameNo=0;
   if(getenv("TP_PIX")){int px,py;sscanf(getenv("TP_PIX"),"%d,%d",&px,&py);size_t i=(size_t)py*W+px;printf("pix %d,%d color %.3f %.3f %.3f depth %.4f amb %.3f %.3f %.3f ao %.2f water %.2f\n",px,py,f.color[i*3],f.color[i*3+1],f.color[i*3+2],f.depth[i],f.amb[i*3],f.amb[i*3+1],f.amb[i*3+2],f.ao[i],f.waterF.empty()?0:f.waterF[i]);}
   tp::tonemap(scene,ei,f);
+  if(getenv("PETALS"))tp::petals(f,12.f,(float)atof(getenv("PETALS")));
   printf("render %.1f ms: %d clusters (%d occluded), %lld vertices, %d triangles, %lld px shaded\n",
     st.ms,st.clusters,st.occluded,st.vertices,st.triangles,st.pixels);
   std::vector<uint8_t> px((size_t)W*H*3);

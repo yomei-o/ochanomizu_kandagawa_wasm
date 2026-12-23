@@ -24,15 +24,21 @@ function toggleFull(){
   else (el.requestFullscreen||el.webkitRequestFullscreen).call(el)
 }
 const params=new URLSearchParams(location.search)
-// The default is a clear afternoon; ?sky=overcast: the overcast of the photo (?sky=clear works too). Y or the button
-// switches (the page reloads).
+// The default is a clear day in spring, the cherries in bloom. ?season=autumn: the late-autumn
+// afternoon of the photo; ?sky=overcast: the overcast of the photo (either season). Y switches the
+// sky, K the season, or the buttons (the page reloads).
 const SEASONS=['overcast','clear']
 const SEASON=SEASONS.includes(params.get('sky')??'')?params.get('sky')!:'clear'
-const ERA=SEASON==='clear'?'clear':'day'
+const WSEASON:'spring'|'autumn'=params.get('season')==='autumn'?'autumn':'spring'
+// the era: 'spring' (clear, spring), 'clear' (clear, autumn), 'day' (overcast)
+const ERA=SEASON==='clear'?(WSEASON==='spring'?'spring':'clear'):'day'
 const ERAS=[ERA]
-const LABELS:Record<string,string>={day:'曇りの午後',clear:'晴れた午後'}
+const LABELS:Record<string,string>={day:WSEASON==='spring'?'曇りの春の昼':'曇りの午後',clear:'晴れた秋の午後',spring:'晴れた春の昼（桜）'}
 // Which panorama each era uses, and where its sun sits in it (tools/shot.cpp).
-const SKIES:Record<string,[string,number]>={day:['data/sky_overcast.bin',.5],clear:['data/sky_clear.bin',.5]}
+const SKIES:Record<string,[string,number]>={day:['data/sky_overcast.bin',.5],clear:['data/sky_clear.bin',.5],spring:['data/sky_spring.bin',.5]}
+// the cloud layer and the baked indirect light of this sky and season
+const CLOUDS=SEASON==='overcast'?'overcast':ERA
+const GIFILE=SEASON==='overcast'?(WSEASON==='spring'?'gi_overcast_spring':'gi_overcast'):'gi_'+ERA
 const startEra=ERA
 const status=$('status'),bar=$('bar') as HTMLElement
 let eraNames:string[]=[]
@@ -99,7 +105,7 @@ async function boot(){
     const i=steps.indexOf(what)
     progress(5+(i+1)*9,'組み立て中: '+(names[what]??what))
     await yieldPage()
-  })
+  },{season:WSEASON})
   const eras:Record<string,any>={[ERA]:world}
   for(const m of models)eras['car:'+m.name]=m.group
   trains={models,timetable}
@@ -119,8 +125,8 @@ async function boot(){
   // The baked clouds of the day sky (optional): light in the top half of the WebP, opacity
   // in the bottom half (bake/clouds-webp.mjs), unpacked to RGBA for tp_clouds.
   try{
-    const [meta,img,clear]=await Promise.all([fetch(`data/clouds_${SEASON}.json`).then(r=>r.json()),
-      fetch(`data/clouds_${SEASON}.webp`).then(r=>r.blob()).then(b=>createImageBitmap(b)),fetchBytes(`data/clouds_${SEASON}_clear.bin`)])
+    const [meta,img,clear]=await Promise.all([fetch(`data/clouds_${CLOUDS}.json`).then(r=>r.json()),
+      fetch(`data/clouds_${CLOUDS}.webp`).then(r=>r.blob()).then(b=>createImageBitmap(b)),fetchBytes(`data/clouds_${CLOUDS}_clear.bin`)])
     const w=meta.w,h=meta.h,cv=document.createElement('canvas');cv.width=w;cv.height=2*h
     const cx=cv.getContext('2d',{willReadFrequently:true})!;cx.drawImage(img,0,0)
     const px=cx.getImageData(0,0,w,2*h).data,rgba=new Uint8Array(w*h*4)
@@ -132,7 +138,7 @@ async function boot(){
   }catch(e){console.warn('no clouds',e)}
   // Baked indirect light for the station area (optional).
   try{
-    const gi=await fetchBytes(`data/gi_${SEASON}.bin`)
+    const gi=await fetchBytes(`data/${GIFILE}.bin`)
     const p=M._malloc(gi.length);heapU8().set(gi,p);M._tp_gi(p,gi.length);M._free(p)
   }catch(e){console.warn('no gi.bin',e)}
   progress(85,'光と影を計算中（空の見え具合と、事前計算した間接光）')
@@ -149,6 +155,11 @@ const KEYS:Record<string,number>={KeyW:0,KeyA:1,KeyS:2,KeyD:3,ShiftLeft:4,ShiftR
 function nextSeason(){
   const p=new URLSearchParams(location.search),n=SEASONS[(SEASONS.indexOf(SEASON)+1)%SEASONS.length]
   if(n==='clear')p.delete('sky');else p.set('sky',n)
+  location.search=p.toString()
+}
+function nextWorldSeason(){
+  const p=new URLSearchParams(location.search)
+  if(WSEASON==='spring')p.set('season','autumn');else p.delete('season')
   location.search=p.toString()
 }
 
@@ -184,11 +195,15 @@ function run(M:any){
     lastScale=performance.now()
     try{localStorage.setItem('kanda_quality',on?'1':'0')}catch{}
     $('quality').textContent=on?'速度優先にする (G)':'画質優先にする (G)'
+    // cherry petals drifting in the air: spring, the quality mode only (?petals=0 turns them off)
+    M._tp_petals(on&&WSEASON==='spring'&&params.get('petals')!=='0'?1:0)
   }
   setQuality(quality)
   $('quality').addEventListener('click',e=>{e.stopPropagation();setQuality(!quality)})
   $('season').textContent=SEASON==='overcast'?'晴れにする (Y)':'曇りにする (Y)'
   $('season').addEventListener('click',e=>{e.stopPropagation();nextSeason()})
+  $('wseason').textContent=WSEASON==='spring'?'秋にする (K)':'春にする (K)'
+  $('wseason').addEventListener('click',e=>{e.stopPropagation();nextWorldSeason()})
   // Only movement keys count as moving (Shift alone, e.g. for Cmd+Shift+4
   // screenshots, must not drop the resolution).
   const MOVE=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE'])
@@ -220,6 +235,7 @@ function run(M:any){
     else if(e.code==='KeyP'){showInfo=!showInfo;info.hidden=!showInfo}
     else if(e.code==='KeyG')setQuality(!quality)
     else if(e.code==='KeyY')nextSeason()
+    else if(e.code==='KeyK')nextWorldSeason()
     else if(e.code==='Escape')document.body.classList.add('help')
   })
   window.addEventListener('keyup',e=>{if(e.code in KEYS)M._tp_key(KEYS[e.code],0)})

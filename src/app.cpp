@@ -38,6 +38,7 @@ struct App {
   int target=0;      // era being travelled to
   float fade=0;      // 0..1..0 white-out while crossing years
   bool crossing=false;
+  float petals=0;     // cherry petals drifting (the spring page, quality mode)
   double time=0,rail=16;   // start with the train standing at platform 1
   float scale=1;
   DrawStats stats;
@@ -254,6 +255,7 @@ API void tp_finish(const char* startEra) {
 // ---- running
 
 API void tp_threads(int n) { setThreads(n); }
+API void tp_petals(float d) { if(app)app->petals=d; }
 
 API void tp_key(int key,int down) {
   if(!app||key<0||key>=16)return;
@@ -311,6 +313,7 @@ API uint32_t* tp_frame(float dt,int w,int h) {
   if(app->scene.view[3]>0)c.fovY=aspect<1?app->scene.view[3]*1.6f:2*std::atan(std::tan(app->scene.view[3]*.00872665f)*std::clamp(1.333f/aspect,.6f,1.2f))*57.29578f;
   app->stats=render(app->scene,app->era,c,f,app->cars,&app->mirror,(float)app->time);
   tonemap(app->scene,app->era,f);
+  if(app->petals>0)petals(f,(float)app->time,app->petals);
   if(app->fade>0){
     float a=app->fade*app->fade*(3-2*app->fade);
     int add=(int)(a*255);
