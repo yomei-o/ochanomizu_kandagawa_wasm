@@ -300,9 +300,14 @@ inline void vertexAttrs(const DrawCtx& c,const Vtx& v,float q,float* a) {
 void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
   Frame& f=*c.f;
   const int W=f.w;
-  float x0=v0.x,y0=v0.y,x1=v1.x,y1=v1.y,x2=v2.x,y2=v2.y;
-  float area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);
-  if(std::fabs(area)<1e-8f)return;
+  // Plane set-up in double, anchored inside the screen: a triangle cut by the near plane can
+  // have a vertex tens of thousands of pixels away, and a long thin one (an overhead wire, a
+  // rail, a beam) has an area that is a small difference of huge products. In float its depth
+  // plane came out wrong by a factor of ten in places (stray dots, false stripes under beams).
+  // (from tokyo_platform_wasm eed8a74)
+  const double x0=v0.x,y0=v0.y,x1=v1.x,y1=v1.y,x2=v2.x,y2=v2.y;
+  const double area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);
+  if(std::fabs(area)<1e-8)return;
   const SV* s[3]={&v0,&v1,&v2};
   if(s[0]->y>s[1]->y)std::swap(s[0],s[1]);
   if(s[1]->y>s[2]->y)std::swap(s[1],s[2]);
@@ -310,16 +315,23 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
   int yStart=std::max(c.y0,(int)std::ceil(s[0]->y-.5f));
   int yEnd=std::min(c.y1,(int)std::ceil(s[2]->y-.5f));
   if(yStart>=yEnd)return;
-  float ia=1/area;
-  auto grad=[&](float a0,float a1,float a2,float& dx,float& dy){
-    dx=((a1-a0)*(y2-y0)-(a2-a0)*(y1-y0))*ia;
-    dy=((a2-a0)*(x1-x0)-(a1-a0)*(x2-x0))*ia;
+  const double ia=1/area;
+  // Reference point for the plane equations near the pixels drawn; values are taken at the
+  // start of each row span (in double) and stepped across it.
+  const double xr=W*.5,yr=(yStart+yEnd)*.5;
+  auto grad=[&](double a0,double a1,double a2,double& gx,double& gy,double& ar){
+    gx=((a1-a0)*(y2-y0)-(a2-a0)*(y1-y0))*ia;
+    gy=((a2-a0)*(x1-x0)-(a1-a0)*(x2-x0))*ia;
+    ar=a0+gx*(xr-x0)+gy*(yr-y0);
   };
-  float qdx,qdy;grad(v0.q,v1.q,v2.q,qdx,qdy);
+  double gqx,gqy,qr;grad(v0.q,v1.q,v2.q,gqx,gqy,qr);
+  const float qdx=(float)gqx,qdy=(float)gqy;
   // Attributes only once a pixel survives the depth test: most triangles
   // behind the platform walls never get that far.
-  float adx[NA],ady[NA],a0[NA];
+  double gax[NA],gay[NA],gar[NA];
+  float adx[NA],ady[NA],aRow[NA];   // aRow: attributes at the first pixel of this row's span
   bool setup=false;
+  int rowSet=-1;
   const Texture* tex=c.tex;
   const Texture* etex=c.etex;
   float tw=tex?(float)tex->w:0,th=tex?(float)tex->h:0;
@@ -363,26 +375,31 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
     if(xa>xb)std::swap(xa,xb);
     int xs=std::max(0,(int)std::ceil(xa-.5f)),xe=std::min(W,(int)std::ceil(xb-.5f));
     if(xs>=xe)continue;
-    float qRow=v0.q+qdy*(py-y0)-qdx*x0;
+    const float pxs=xs+.5f;
+    const float qs=(float)(qr+gqx*(pxs-xr)+gqy*(py-yr));
     size_t row=(size_t)y*W;
     uint8_t* dirtyRow=c.tileDirty+(size_t)(y/TILE)*c.tilesW;
     tested+=xe-xs;
     for(int x=xs;x<xe;x++){
       size_t i=row+x;
       float px=x+.5f;
-      float q=qRow+qdx*px;
+      float q=qs+qdx*(px-pxs);
       if(!(q>depth[i]&&q>0))continue;
       shaded++;
       if(g_flat){depth[i]=q;dirtyRow[x/TILE]=1;continue;}
       if(!setup){
         float A[3][NA];
         vertexAttrs(c,*v0.v,v0.q,A[0]);vertexAttrs(c,*v1.v,v1.q,A[1]);vertexAttrs(c,*v2.v,v2.q,A[2]);
-        for(int k=0;k<NA;k++){grad(A[0][k],A[1][k],A[2][k],adx[k],ady[k]);a0[k]=A[0][k]-adx[k]*x0-ady[k]*y0;}
+        for(int k=0;k<NA;k++){grad(A[0][k],A[1][k],A[2][k],gax[k],gay[k],gar[k]);adx[k]=(float)gax[k];ady[k]=(float)gay[k];}
         setup=true;
         c.counters[2]++;
       }
+      if(rowSet!=y){
+        for(int k=0;k<NA;k++)aRow[k]=(float)(gar[k]+gax[k]*(pxs-xr)+gay[k]*(py-yr));
+        rowSet=y;
+      }
       float a[NA];
-      for(int k=0;k<NA;k++)a[k]=a0[k]+adx[k]*px+ady[k]*py;
+      for(int k=0;k<NA;k++)a[k]=aRow[k]+adx[k]*(px-pxs);
       float w=1/q;
       if(c.mirror&&a[A_WY]*w<c.clipY)continue;
       float r=1,g=1,b=1,al=1;
@@ -1160,10 +1177,13 @@ static void resolveTemporal(Frame& f) {
     f.histW.resize((size_t)W*H);
     for(size_t i=0;i<(size_t)W*H;i++)f.histW[i]=f.depth[i]>0?1/f.depth[i]:0;
     f.histDyn=f.dyn;
+    f.histN.assign((size_t)W*H,1);
     return;
   }
+  if(f.histN.size()!=(size_t)W*H)f.histN.assign((size_t)W*H,1);
   f.scratch.resize(n);
   std::vector<float> newW((size_t)W*H);
+  std::vector<uint8_t> newN((size_t)W*H,1);
   const Frame::View& c=f.cur;const Frame::View& p=f.prev;
   int nb=std::min(H,g_pool.threads()*2);
   g_pool.run(nb,[&](int b){
@@ -1191,21 +1211,45 @@ static void resolveTemporal(Frame& f) {
         pw=0;
         px=(dot(dir,p.right)*p.fx/dw*.5f+.5f)*W-.5f;py=(.5f-dot(dir,p.up)*p.fy/dw*.5f)*H-.5f;
       }
-      if(px<0||py<0||px>W-1||py>H-1){keep();continue;}
+      // Half a pixel of slack at the borders: with the camera still, the top row reprojects to
+      // py = -1e-6 or so, and dropping its history made the whole row blink.
+      if(px<-.5f||py<-.5f||px>W-.5f||py>H-.5f){keep();continue;}
+      px=std::clamp(px,0.f,(float)(W-1));py=std::clamp(py,0.f,(float)(H-1));
       int xi=(int)px,yi=(int)py;
+      // How far the picture moved here since the last frame, in pixels.
+      float mx=px-x,my=py-y,motion=std::sqrt(mx*mx+my*my);
+      float moving=std::clamp((motion-.25f)*2.f,0.f,1.f);
       // Did the previous frame see this same surface here?
       bool same=!f.dyn[i];
       if(same){
         // any of the 3x3 history pixels round the reprojected point (a bar a pixel wide lands on
         // the neighbour as often as on the nearest pixel with the jitter)
         int xr=std::min(W-1,(int)(px+.5f)),yr=std::min(H-1,(int)(py+.5f));
-        same=false;
-        for(int dy=-1;dy<=1&&!same;dy++)for(int dx=-1;dx<=1&&!same;dx++){
+        bool depthOk=false,train=false;
+        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
           int xx=std::clamp(xr+dx,0,W-1),yy=std::clamp(yr+dy,0,H-1);
           size_t h=(size_t)yy*W+xx;
           float hw=f.histW[h];
-          same=!f.histDyn[h]&&(pw==0?hw==0:(hw>0&&std::fabs(hw-pw)<.02f*pw+.02f));
+          train|=f.histDyn[h]!=0;
+          depthOk|=!f.histDyn[h]&&(pw==0?hw==0:(hw>0&&std::fabs(hw-pw)<.02f*pw+.02f));
         }
+        // Standing still nothing can be uncovered, so the history here is this same spot
+        // whatever depth the last jittered sample hit (fine structure seen edge-on samples a
+        // different member at a different depth every frame and blinked).
+        // (from tokyo_platform_wasm 04b1fb1)
+        same=depthOk||(motion<.2f&&!train);
+      }
+      // History weight: walking or looking around a fixed 0.94; standing still a running average
+      // of the frames seen so far, up to 32 (one jitter cycle), so sub-pixel wires settle
+      // (tokyo_platform_wasm 9967ff4).
+      float keepW=.86f;
+      if(same){
+        if(motion<.2f){
+          int xr=std::min(W-1,(int)(px+.5f)),yr=std::min(H-1,(int)(py+.5f));
+          int nn=std::min(31,(int)f.histN[(size_t)yr*W+xr]);
+          keepW=std::max(.94f,nn/(nn+1.f));
+          newN[i]=(uint8_t)(nn+1);
+        }else{keepW=.94f;newN[i]=16;}
       }
       // Catmull-Rom history fetch: bilinear would soften the picture a
       // little more on every frame while walking.
@@ -1216,6 +1260,7 @@ static void resolveTemporal(Frame& f) {
       };
       float wx[4],wy[4];cr(tx,wx);cr(ty,wy);
       float hs[3]={0,0,0};
+      float hlo[3]={1e30f,1e30f,1e30f},hhi[3]={-1e30f,-1e30f,-1e30f};   // the 2x2 nearest taps
       for(int j=0;j<4;j++){
         int yy=std::clamp(yi-1+j,0,H-1);
         for(int k2=0;k2<4;k2++){
@@ -1223,6 +1268,8 @@ static void resolveTemporal(Frame& f) {
           const float* hv=&f.history[((size_t)yy*W+xx)*3];
           float wgt=wx[k2]*wy[j];
           hs[0]+=hv[0]*wgt;hs[1]+=hv[1]*wgt;hs[2]+=hv[2]*wgt;
+          if((j==1||j==2)&&(k2==1||k2==2))
+            for(int k=0;k<3;k++){hlo[k]=std::min(hlo[k],hv[k]);hhi[k]=std::max(hhi[k],hv[k]);}
         }
       }
       float lo[3]={1e30f,1e30f,1e30f},hi[3]={-1e30f,-1e30f,-1e30f};
@@ -1234,10 +1281,14 @@ static void resolveTemporal(Frame& f) {
       for(int k=0;k<3;k++){
         float h=std::max(0.f,hs[k]);
         if(same){
-          // Loose bound only, against Catmull-Rom overshoot at hard edges.
+          // Same surface: bound by the four history pixels it was interpolated from (against
+          // Catmull-Rom overshoot) and, once the picture moves by about half a pixel or more,
+          // loosely by this frame's 3x3 neighbourhood too so nothing trails. Standing still that
+          // bound threw the history away wherever a patch changed at once with the jitter.
+          h=std::clamp(h,hlo[k],hhi[k]);
           float r=hi[k]-lo[k];
-          h=std::clamp(h,lo[k]-r,hi[k]+r);
-          out[k]=cc[k]+(h-cc[k])*.94f;
+          h+=(std::clamp(h,lo[k]-r,hi[k]+r)-h)*moving;
+          out[k]=cc[k]+(h-cc[k])*keepW;
         }else{
           h=std::clamp(h,lo[k],hi[k]);
           out[k]=cc[k]+(h-cc[k])*.86f;
@@ -1248,6 +1299,7 @@ static void resolveTemporal(Frame& f) {
   f.color.swap(f.scratch);
   f.history=f.color;
   f.histW.swap(newW);
+  f.histN.swap(newN);
   f.histDyn=f.dyn;
 }
 

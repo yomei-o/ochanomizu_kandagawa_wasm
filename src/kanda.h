@@ -254,6 +254,7 @@ struct Frame {
   bool taa=true;
   std::vector<float> history,scratch,histW;   // histW: view depth of the history, 0 = sky
   std::vector<uint8_t> dyn,histDyn;            // pixel shows the moving train
+  std::vector<uint8_t> histN;                  // frames averaged into the history (standing still)
   // The river: per pixel the mirror's weight (0 = not water) and the ripple's shift of the lookup.
   std::vector<float> waterF;std::vector<int16_t> waterOff;
   int waterY0=0,waterY1=0;
