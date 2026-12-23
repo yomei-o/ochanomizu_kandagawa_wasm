@@ -18,12 +18,14 @@ export function buildRoads(osm:Osm,L:Lines,ground:Ground,skip:(x:number,z:number
   const roads:T.BufferGeometry[]=[],lines:T.BufferGeometry[]=[],fences:T.BufferGeometry[]=[]
   for(const r of osm.roads){
     const w=WIDTH[r.k];if(!w||r.bridge)continue
-    const pts=r.g.filter(p=>Math.hypot(p[0],p[1])<700)
+    const pts=(r.id===254325088?L.sotobori.pts:r.g).filter(p=>Math.hypot(p[0],p[1])<700)
     if(pts.length<2)continue
     const P=new Path(pts as P2[])
     if(P.len<4)continue
     // follow the ground, a hair above it; leave out what is over the gorge
-    const y=(s:number)=>{const a=P.at(s);return ground.height(a.x,a.z)+.06}
+    // (Sotobori-dori stays at street level over the Marunouchi portal's box)
+    const sbd=r.id===254325088
+    const y=(s:number)=>{const a=P.at(s),gh=ground.height(a.x,a.z);return (sbd&&a.x>0&&a.x<80?Math.max(gh,10.8):gh)+.06}
     let s0=-1
     const flush=(s1:number)=>{if(s0>=0&&s1-s0>2){
       roads.push(sweep(P,[[w/2,0],[-w/2,0]],y,{s0,s1,step:3,tile:6}))
@@ -34,13 +36,13 @@ export function buildRoads(osm:Osm,L:Lines,ground:Ground,skip:(x:number,z:number
     // walking: square tiles along the street at the ground's height (track frame: x = -z, z = x)
     for(let s=0;s<=P.len;s+=2){
       const a=P.at(s);if(Math.hypot(a.x,a.z)>300||skip(a.x,a.z))continue
-      const hw=Math.min(w,8)/2,yy=ground.height(a.x,a.z)
+      const hw=Math.min(w,8)/2,yy=r.id===254325088&&a.x>0&&a.x<80?Math.max(ground.height(a.x,a.z),10.8):ground.height(a.x,a.z)
       floor(-a.z-hw,a.x-hw,-a.z+hw,a.x+hw,yy)
     }
   }
   // the guard fence along the north-bank road above the gorge (white posts and two rails)
   {
-    const f=L.riverN.offset(13.5,2),s0=f.project(-60,-40).s,s1=f.project(60,-5).s
+    const f=L.riverN.offset(13.5,2),s0=f.project(-60,-40).s,s1=f.project(-8,-40).s   // on east: world/rail.ts (along Sotobori-dori)
     const y=(s:number)=>{const a=f.at(s);return ground.height(a.x,a.z)}
     for(const h of [.75,.4])fences.push(sweep(f,[[.04,h-.05],[.04,h+.05],[-.04,h+.05],[-.04,h-.05]],y,{s0,s1,step:2,closed:true}))
     for(const a of along(f,2,s0,s1)){const p=new T.BoxGeometry(.08,.85,.08);p.translate(a.x,y(a.s)+.42,a.z);fences.push(p.toNonIndexed())}

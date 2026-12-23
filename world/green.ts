@@ -21,7 +21,7 @@ export function buildGreen(L:Lines,ground:Ground){
   }
   // the slope between the Marunouchi tracks and the road: shrubs and small trees
   const slope=L.maruB.offset(7,2)
-  for(let s=slope.project(5,-20).s;s<slope.project(75,25).s;s+=9+r()*8){
+  for(let s=slope.project(40,-14).s;s<slope.project(75,25).s;s+=9+r()*8){
     const a=slope.at(s)
     trees.push({x:a.x,z:a.z,h:1.2+r()*1.5,w:1.5+r()*1.5,tone:r()<.25?'autumn':'dark'})
   }

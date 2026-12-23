@@ -24,10 +24,10 @@ function toggleFull(){
   else (el.requestFullscreen||el.webkitRequestFullscreen).call(el)
 }
 const params=new URLSearchParams(location.search)
-// ?sky=clear: a clear afternoon; the default is the overcast of the photos. Y or the button
+// The default is a clear afternoon; ?sky=overcast: the overcast of the photo (?sky=clear works too). Y or the button
 // switches (the page reloads).
 const SEASONS=['overcast','clear']
-const SEASON=SEASONS.includes(params.get('sky')??'')?params.get('sky')!:'overcast'
+const SEASON=SEASONS.includes(params.get('sky')??'')?params.get('sky')!:'clear'
 const ERA=SEASON==='clear'?'clear':'day'
 const ERAS=[ERA]
 const LABELS:Record<string,string>={day:'曇りの午後',clear:'晴れた午後'}
@@ -148,7 +148,7 @@ const KEYS:Record<string,number>={KeyW:0,KeyA:1,KeyS:2,KeyD:3,ShiftLeft:4,ShiftR
 
 function nextSeason(){
   const p=new URLSearchParams(location.search),n=SEASONS[(SEASONS.indexOf(SEASON)+1)%SEASONS.length]
-  if(n==='overcast')p.delete('sky');else p.set('sky',n)
+  if(n==='clear')p.delete('sky');else p.set('sky',n)
   location.search=p.toString()
 }
 

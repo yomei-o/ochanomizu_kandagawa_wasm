@@ -5,7 +5,7 @@ import * as T from 'three'
 import { loadSurfaces, record, walkways, obstacles, setSeason } from '../scene/kit'
 import { Ground, parseDem, buildGround, processPhoto } from './ground'
 import { lines, type Osm, type Lines } from './osm'
-import { banks, canyonHole, buildCanyon, jrRail, MARU, MARU_PORTAL_N, maruPortalS } from './canyon'
+import { banks, canyonHole, buildCanyon, jrRail, MARU, MARU_PORTAL_N, SB_EDGE } from './canyon'
 import { buildRail } from './rail'
 import { buildTown } from './town'
 import { buildBridge } from './bridge'
@@ -25,7 +25,6 @@ export { PHOTO_VIEW }
 
 // The levelled railway beds over the DEM.
 function override(L:Lines){
-  const sBp=maruPortalS(L)
   return (x:number,z:number,h:number)=>{
     if(x>-160&&x<300){
       const s=L.riverS.project(x,z)
@@ -34,17 +33,16 @@ function override(L:Lines){
         if(c.lat>-4&&c.dist<60)return jrRail(x)-.6
       }
     }
-    // The north portal's face (across both tracks, measured along the north track): behind it the
-    // line is under the street and the ground stays over its roof; in front, the open cutting.
-    if(x>MARU_PORTAL_N-45&&x<82){
-      const b=L.maruB.project(x,z),rel=b.s-sBp
-      if(rel<-1.2){
-        const a=L.maruA.project(x,z),n=L.riverN.project(x,z)
-        if((a.lat>-7.5||n.lat>-.5)&&b.lat<6.5&&a.dist<25)return Math.max(h,MARU+4.6)
-      }else{
-        const n=L.riverN.project(x,z)
-        if(n.lat>0&&n.dist<40&&b.lat<7.1)return Math.min(h,MARU-.5)
-      }
+    // The Marunouchi north portal is the south edge of Sotobori-dori, which crosses the line at a
+    // shallow angle: south of the edge the open cutting (down to the bridge), north of it the
+    // street; under the street, where the tracks run, the tunnel's floor (the road is its roof).
+    if(x>-20&&x<82){
+      const r=L.sotobori.project(x,z),a=L.maruA.project(x,z),b=L.maruB.project(x,z)
+      const corridor=a.lat>-7.5&&b.lat<7.5&&a.dist<30
+      if(r.dist<10&&r.lat>=-SB_EDGE-1&&r.lat<SB_EDGE+.5&&corridor&&x>8)return Math.min(h,MARU-.5)
+      if(r.dist<10&&r.lat>=-SB_EDGE+1.5&&r.lat<SB_EDGE+1)return Math.max(h,MARU+4.5)
+      const n=L.riverN.project(x,z)
+      if(x>8&&r.lat<-SB_EDGE+1.5&&n.lat>0&&n.dist<40&&a.lat>-11&&b.lat<9&&a.dist<30)return Math.min(h,MARU-.5)
     }
     return h
   }

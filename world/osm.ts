@@ -20,7 +20,7 @@ function chain(osm:Osm,ids:string[]){
 }
 
 export type Lines={chuoN:Path,chuoS:Path,sobuA:Path,sobuB:Path,maruA:Path,maruB:Path,
-  riverN:Path,riverS:Path,platforms:P2[][]}
+  riverN:Path,riverS:Path,platforms:P2[][],sotobori:Path}
 
 export function lines(osm:Osm):Lines{
   // All run west → east (toward Akihabara / Kanda).
@@ -47,5 +47,8 @@ export function lines(osm:Osm):Lines{
   const riverN=new Path(ord(sides[0])).smooth(2,2)
   const riverS=new Path(ord(sides[sides.length-1])).smooth(2,2)
   const platforms=osm.platforms.filter(p=>!p.tunnel&&(p.ref==='1;2'||p.ref==='3;4')).map(p=>p.g)
-  return {chuoN,chuoS,sobuA,sobuB,maruA,maruB,riverN,riverS,platforms}
+  // Sotobori-dori on the north bank (west → east), the street over the Marunouchi portal
+  const sb=osm.roads.find(r=>r.id===254325088)
+  const sotobori=new Path(sb?[...sb.g].sort((a,b)=>a[0]-b[0]) as P2[]:[[-60,-50],[120,4]]).smooth(2,3)
+  return {chuoN,chuoS,sobuA,sobuB,maruA,maruB,riverN,riverS,platforms,sotobori}
 }

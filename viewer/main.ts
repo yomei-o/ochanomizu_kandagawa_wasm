@@ -85,7 +85,7 @@ async function main(){
   document.body.prepend(renderer.domElement)
   say('地形と建物のデータを読み込み中')
   base.path='../'
-  const SKY=params.get('sky')==='clear'?'clear':'overcast'
+  const SKY=params.get('sky')==='overcast'?'overcast':'clear'
   const skyB=await bin(`../data/sky_${SKY}.bin`)
   const {world,models,timetable}=await loadWorld(browserIO,s=>say('組み立て中: '+s),{normals:true})
   const scene=new T.Scene()
@@ -156,7 +156,8 @@ async function main(){
     renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight)
   })
   const keys=new Set<string>()
-  addEventListener('keydown',e=>{keys.add(e.code);if(e.code==='KeyT'){tTrain=0;placeTrains()}})
+  addEventListener('keydown',e=>{keys.add(e.code);if(e.code==='KeyT'){tTrain=0;placeTrains()}
+    if(e.code==='KeyY'){const p=new URLSearchParams(location.search);if(SKY==='clear')p.set('sky','overcast');else p.delete('sky');location.search=p.toString()}})
   addEventListener('keyup',e=>keys.delete(e.code))
   renderer.domElement.addEventListener('click',()=>renderer.domElement.requestPointerLock?.())
   addEventListener('mousemove',e=>{

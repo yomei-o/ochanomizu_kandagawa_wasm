@@ -30,7 +30,8 @@ export const sobuRail=(x:number)=>{
   return j+4.4+Math.min(3.5,(x-190)*.0075)
 }
 export const MARU=6.3                 // Marunouchi rail top on the bridge and the north bank
-export const MARU_PORTAL_N=31         // x of the north portal (on the south track): the line goes under the street right after the bridge (OSM tunnel=yes from x 37-48, the DEM's cover from ~32; the photo's bottom-left corner)
+export const MARU_PORTAL_N=28         // x where the line is in under Sotobori-dori (a skewed mouth: x 23 south track, 34 north track)
+export const SB_EDGE=6.2           // Sotobori-dori's south edge: lateral offset from its centre line (the portal face)
 export const MARU_PORTAL_S=86         // x where the line enters the south bank
 
 // Arc length along the Marunouchi north track (maruB) of the north portal's face.
@@ -48,12 +49,12 @@ export type Banks={
 // Heights of the revetment tops along each bank (smoothed DEM a few metres back, with the
 // railway levels where the tracks run along the edge).
 export function banks(L:Lines,g:Ground):Banks{
-  const table=(p:Path,side:number,fix:(x:number,h:number)=>number)=>{
+  const table=(p:Path,side:number,fix:(x:number,h:number,z:number)=>number)=>{
     const n=Math.ceil(p.len/2)+1,h=new Float32Array(n)
     for(let i=0;i<n;i++){
       const s=i*2,a=p.at(s),d=p.dir(s)
       let v=0;for(const o of [7,9,11])v+=g.raw(a.x+d.dz*o*side,a.z-d.dx*o*side)
-      h[i]=fix(a.x,Math.max(WATER+2.2,Math.min(16,v/3)))
+      h[i]=fix(a.x,Math.max(WATER+2.2,Math.min(16,v/3)),a.z)
     }
     const sm=new Float32Array(n)
     for(let i=0;i<n;i++){let s=0,c=0;for(let k=-4;k<=4;k++){const j=i+k;if(j>=0&&j<n){s+=h[j];c++}}sm[i]=s/c}
@@ -61,7 +62,8 @@ export function banks(L:Lines,g:Ground):Banks{
   }
   // North: the Marunouchi ledge from the portal to the bridge.
   // West of the portal the line is under the street, whose edge is the revetment top.
-  const north=table(L.riverN,1,(x,h)=>x<74&&x>MARU_PORTAL_N-6?4.6:x>12&&x<=MARU_PORTAL_N-6?Math.max(h,MARU+4.4):h)
+  // the Marunouchi's open cutting runs along the north bank from where it leaves Sotobori-dori
+  const north=table(L.riverN,1,(x,h)=>x<74&&x>10?4.6:h)
   // South: the JR trackbed from the station to the Sobu bridge, then the Chuo viaduct / street.
   const south=table(L.riverS,-1,(x,h)=>x<205?jrRail(x)-.6:x<285?Math.max(h,9.6):h)
   return {north,south}

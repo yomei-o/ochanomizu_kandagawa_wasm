@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { Path, sweep, along, type P2 } from './path'
 import type { Lines } from './osm'
-import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise, maruPortalS } from './canyon'
+import { mergeInto, jrRail, sobuRail, MARU, MARU_PORTAL_N, MARU_PORTAL_S, vnoise, SB_EDGE } from './canyon'
 import { PLAT, WATER } from './frame'
 import { mat, concrete, canvasMat, random, paintPatina, paintedSteel, walkedAsphalt, siding, worldUV } from '../scene/kit'
 
@@ -223,25 +223,10 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
   // handrails and posts along both sides of the open section, a cable trough
   for(const sd of [4.5,-4.5]){
     const rail=mid.offset(sd,1)
-    const pB0=B.at(maruPortalS(L)),sr=Math.max(m0-25,mid.project(pB0.x,pB0.z).s+.3),r0=rail.project(mid.at(sr).x,mid.at(sr).z).s,r1=rail.project(mid.at(m1).x,mid.at(m1).z).s
+    const sr=m0-14,r0=rail.project(mid.at(sr).x,mid.at(sr).z).s,r1=rail.project(mid.at(m1).x,mid.at(m1).z).s
     for(const h of [1.05,.55])put(acc,m.fence,sweep(rail,[[.025,h-.025],[.025,h+.025],[-.025,h+.025],[-.025,h-.025]] as P2[],y,{s0:r0,s1:r1,step:3,closed:true}))
     for(const a of along(rail,2.0,r0,r1))put(acc,m.fence,boxAt(.05,1.1,.05,a.x,MARU+.55-.4,a.z))
     put(acc,m.concDark,sweep(rail,[[.25,-.4],[.25,0],[-.25,0],[-.25,-.4]] as P2[],()=>MARU-.35,{s0:r0,s1:r1,step:3}))
-  }
-  // the retaining wall between the open line and the road above it on the north bank (old
-  // concrete in stepped lifts), shrubs along its top
-  {
-    const w=B.offset(7.2,1.5),pN=B.at(maruPortalS(L)),s0=w.project(pN.x,pN.z).s,s1=w.project(76,22).s
-    const wallM=concrete('#a6a198')
-    for(let s=s0;s<s1;s+=3){
-      const a=w.at(s),d=w.dir(s),top=Math.max(MARU+1,ground(a.x+d.dz*3,a.z-d.dx*3))
-      const h=top-(MARU-.6)
-      if(h<.6)continue
-      const bx=new T.BoxGeometry(3.05,h,.7);bx.rotateY(yawOf(d.dx,d.dz)+Math.PI/2)
-      bx.translate(a.x,MARU-.6+h/2,a.z)
-      const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/3,p2.getY(i)/3)
-      put(acc,wallM,bx)
-    }
   }
   // the south portal: a concrete headwall in the revetment over the tunnel mouth
   {
@@ -256,29 +241,48 @@ function marunouchi(acc:Acc,m:Mats,L:Lines,ground:(x:number,z:number)=>number){
     put(acc,m.dark,boxAt(.2,5.2,9,a.x+d.dx*4.5-nx*4.5,MARU+1.4,a.z+d.dz*4.5-nz*4.5,ry))
     put(acc,m.dark,boxAt(9.2,.2,9,a.x+d.dx*4.5,MARU+3.8,a.z+d.dz*4.5,ry))
   }
-  // the north portal (the line goes back underground toward Hongo): a concrete headwall up
-  // to the road, wing walls along the cutting, the dark tunnel mouth, a railing on top
+  // The north portal: the line goes under Sotobori-dori, which crosses it at a shallow angle, so
+  // the mouth is the road's south edge, skewed across the tracks. Along that edge: a wall down to
+  // the cutting where no track passes, the deck edge (a lintel) where one does; under the road a
+  // dark soffit and, at its far side, the dark of the tunnel. On top the parapet and the guard
+  // fence that keeps people out of the gorge, on along the road above the river.
   {
-    const pB=B.at(maruPortalS(L)),sP=mid.project(pB.x,pB.z).s,a=mid.at(sP),d=mid.dir(sP),ry=yawOf(d.dx,d.dz)
-    const nx=d.dz,nz=-d.dx
-    const head=concrete('#9a958c'),top=11.4    // the street over the tunnel is at ~10.6 (DEM)
-    const P=(u:number,l:number)=>({x:a.x+d.dx*u+nx*l,z:a.z+d.dz*u+nz*l})
-    // headwall with the opening (9.6 x 4.4: a cut-and-cover box under the street)
-    put(acc,head,place(archGeo(16,top-(MARU-.6),9.6,3.8,.6,1.2,2),a.x,MARU-.6,a.z,ry+Math.PI/2))
-    {const q=P(-.2,0);put(acc,head,boxAt(16.6,.35,1.6,q.x,top+.1,q.z,ry+Math.PI/2))}   // coping
-    // on the river side the headwall carries on to the revetment (the street's edge over the cutting)
-    {let l=-8;while(l>-20&&L.riverN.project(P(0,l).x,P(0,l).z).lat>-1)l-=.5
-     const w=-8-l;if(w>.5){const q=P(-.4,-8-w/2);put(acc,head,boxAt(w,top-(MARU-.6)+2,1.2,q.x,(top+MARU-.6-2)/2,q.z,ry+Math.PI/2))}}
-    // the mouth: dark lining inside, 24 m deep, its roof under the street
-    for(const l of [4.9,-4.9]){const q=P(-12.6,l);put(acc,m.dark,boxAt(.3,4.4,24,q.x,MARU-.6+2.2,q.z,ry))}
-    {const q=P(-12.6,0);put(acc,m.dark,boxAt(10,.3,24,q.x,MARU+3.75,q.z,ry))}
-    {const q=P(-24.5,0);put(acc,m.dark,boxAt(10,4.4,.3,q.x,MARU-.6+2.2,q.z,ry))}
-    // wing walls stepping down along the cutting, on the north side up to the road
-    for(let k=0;k<4;k++){const q=P(2.5+k*4,6.4);const hh=(top-(MARU-.6))*(1-k*.18);put(acc,head,boxAt(.8,hh,4,q.x,MARU-.6+hh/2,q.z,ry))}
-    // railing on the headwall
-    const rail2=mat(0x55605a,{rough:.6,metal:.4})
-    for(let l=-7.5;l<=7.5;l+=1.5){const q=P(-.2,l);put(acc,rail2,boxAt(.05,1.1,.05,q.x,top+.8,q.z))}
-    {const q=P(-.2,0);put(acc,rail2,boxAt(15.5,.06,.06,q.x,top+1.3,q.z,ry+Math.PI/2))}
+    const R=L.sotobori,edge=R.offset(-SB_EDGE,1)
+    const head=concrete('#a29d94'),street=MARU+4.5
+    const clear=(x:number,z:number)=>{const a=A.project(x,z),b=B.project(x,z);return Math.min(Math.abs(a.lat),Math.abs(b.lat))>2.6||a.dist>30}
+    const e0=edge.project(-8,-40).s,e1=edge.project(76,22).s
+    let c0=-1,c1=-1
+    for(let s=e0;s<e1;s+=1){
+      const a=edge.at(s),d=edge.dir(s),ry=yawOf(d.dx,d.dz)+Math.PI/2
+      if(a.x<14)continue                                  // west of here the street is on the ground
+      const free=clear(a.x,a.z)
+      if(!free){if(c0<0)c0=s;c1=s}
+      // over the open cutting / the mouth only (the wall stands on the cutting's floor)
+      const bA=A.project(a.x,a.z),bB=B.project(a.x,a.z)
+      const overCut=bA.lat<12&&bB.lat>-12&&bA.dist<30
+      if(!overCut)continue
+      const lo=free?MARU-.6:MARU+3.9
+      put(acc,head,boxAt(1.05,street+.2-lo,.7,a.x,(street+.2+lo)/2,a.z,ry))
+    }
+    if(c0>=0){
+      const r0=R.project(edge.at(c0).x,edge.at(c0).z).s-3,r1=R.project(edge.at(c1).x,edge.at(c1).z).s+3
+      for(const sec of [[[-SB_EDGE,MARU+3.85],[SB_EDGE,MARU+3.85]],[[SB_EDGE,MARU+3.85],[-SB_EDGE,MARU+3.85]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
+      for(const sec of [[[SB_EDGE,MARU+4],[SB_EDGE,MARU-.7]],[[SB_EDGE,MARU-.7],[SB_EDGE,MARU+4]]])put(acc,m.dark,sweep(R,sec as P2[],()=>0,{s0:r0,s1:r1,step:1}))
+    }
+    // the tunnel's side walls under the street (dark concrete), outside both tracks
+    for(const [P,off] of [[A,-4.9],[B,4.9]] as [Path,number][]){
+      let s0=-1,s1=-1
+      for(let s=0;s<P.len;s+=.5){const a=P.at(s);if(a.x<-20||a.x>70)continue;const r=R.project(a.x,a.z);if(r.lat>-SB_EDGE&&r.lat<SB_EDGE+.5&&r.dist<12){if(s0<0)s0=s;s1=s}}
+      if(s0>=0){const secs=[[[off,MARU+4],[off,MARU-.7]],[[off,MARU-.7],[off,MARU+4]]];if(off<0)secs.reverse()
+        put(acc,m.dark,sweep(P,secs[0] as P2[],()=>0,{s0,s1:s1+1,step:1}));put(acc,head,sweep(P,secs[1] as P2[],()=>0,{s0,s1:s1+1,step:1,tile:3}))}
+    }
+    // parapet and guard fence (white posts, two rails, a mesh panel) along the road's south edge
+    const fm=mat(0xe2e2dc,{rough:.5,metal:.3}),f=R.offset(-SB_EDGE+.25,1)
+    const f0=f.project(-8,-40).s,f1=f.project(76,22).s
+    const gy=(s:number)=>{const a=f.at(s);return Math.max(ground(a.x,a.z),a.x>0&&a.x<80?street:-99)}
+    put(acc,head,sweep(f,[[.15,0],[.15,.45],[-.15,.45],[-.15,0],[.15,0]] as P2[],gy,{s0:f0,s1:f1,step:1.5,tile:3}))
+    for(const hh of [1.15,.8])put(acc,fm,sweep(f,[[.035,hh-.035],[.035,hh+.035],[-.035,hh+.035],[-.035,hh-.035]] as P2[],gy,{s0:f0,s1:f1,step:1.5,closed:true}))
+    for(const a of along(f,2,f0,f1))put(acc,fm,boxAt(.07,.75,.07,a.x,gy(a.s)+.45+.37,a.z))
   }
 }
 
