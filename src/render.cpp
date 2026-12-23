@@ -108,6 +108,8 @@ struct DrawCtx {
   bool weather=false;    // grime and streaks of age (weatherK)
   float snow=0;bool cleared=false;   // winter: snow on surfaces facing up
   float pixM=0;          // one pixel's footprint in metres, per metre of depth
+  // facade windows (Material::winBays...): interior mapping and a per-pane reflection
+  bool win=false;float winBays=0,winStoreys=0,winLit=0,winBlind=0,winDepth=1.1f;
   // Per-pixel reflections for smooth surfaces (glass, metal, paint): the sky
   // seen in the mirror direction and the sun's highlight (GGX), as in
   // kamakura_crossing_wasm. Rough surfaces keep their per-vertex light only.
@@ -309,6 +311,28 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
   float tw=tex?(float)tex->w:0,th=tex?(float)tex->h:0;
   bool hasEm=c.emissive.x>0||c.emissive.y>0||c.emissive.z>0;
   const Vec3 triN=c.spec?xfDir(c.xm,octDecode(v0.v->nrm)):Vec3();
+  // Facade windows: this wall's frame (outward normal, the horizontal axis along which u
+  // grows), the size of one cell (bay x storey) in metres from the uv's slope over the wall.
+  Vec3 fN,wT;float wSu=1,wSv=1,wBay=3,wStorey=3.5f;int wSeed=0;bool winOK=false;
+  if(c.win){
+    Vec3 p0=xfPoint(c,v0.v->x,v0.v->y,v0.v->z),p1=xfPoint(c,v1.v->x,v1.v->y,v1.v->z),p2=xfPoint(c,v2.v->x,v2.v->y,v2.v->z);
+    Vec3 n=cross(p1-p0,p2-p0);float nl=std::sqrt(dot(n,n));
+    if(nl>1e-8f){
+      n=n*(1/nl);if(dot(n,octDecode(v0.v->nrm))<0)n=n*-1;
+      if(std::fabs(n.y)<.5f){
+        fN=normalize(Vec3(n.x,0,n.z));wT=Vec3(fN.z,0,-fN.x);
+        float s0=dot(p0,wT),a11=dot(p1,wT)-s0,a21=dot(p2,wT)-s0,a12=p1.y-p0.y,a22=p2.y-p0.y,det=a11*a22-a12*a21;
+        if(std::fabs(det)>1e-6f){
+          float du1=v1.v->u-v0.v->u,du2=v2.v->u-v0.v->u,dv1=v1.v->v-v0.v->v,dv2=v2.v->v-v0.v->v;
+          float dus=(du1*a22-du2*a12)/det,dvt=(a11*dv2-a21*dv1)/det;
+          if(std::fabs(dus)>1e-5f&&std::fabs(dvt)>1e-5f){
+            wSu=dus>0?1.f:-1.f;wSv=dvt>0?1.f:-1.f;wBay=1/(std::fabs(dus)*c.winBays);wStorey=1/(std::fabs(dvt)*c.winStoreys);winOK=true;
+            wSeed=(int)(std::lround(std::atan2(fN.z,fN.x)*40)*131+std::lround(dot(p0,fN)*3)*17)&4095;
+          }
+        }
+      }
+    }
+  }
   const Vec3 wN=(c.weather||c.snow>0)?octDecode(v0.v->nrm):Vec3();
   const uint16_t carNrm=c.xm?std::max<uint16_t>(1,octEncode(normalize(xfDir(c.xm,octDecode(v0.v->nrm))))):0;
   float fd2=c.fogDensity*c.fogDensity;
@@ -496,6 +520,65 @@ void rasterTri(DrawCtx& c,const SV& v0,const SV& v1,const SV& v2) {
           cr+=c.emissive.x*er*em;cg+=c.emissive.y*eg*em;cb+=c.emissive.z*eb*em;
         }
       }
+      if(winOK&&al<.985f){
+        // A pane: the room behind it (interior mapping: the view ray through a box one bay wide,
+        // one storey high and ~1.1 bays deep), blinds on some, a few rooms lit; over it the sky
+        // and the town mirrored by glass that leans a hair differently in every pane.
+        float gw=std::clamp((1-al)*2.2f,0.f,1.f);
+        Vec3 P{a[A_WX]*w,a[A_WY]*w,a[A_WZ]*w};
+        Vec3 d=normalize(P-c.cam);
+        float uu=a[A_U]*w*c.winBays,vv=a[A_V]*w*c.winStoreys;
+        float fi=std::floor(uu),fj=std::floor(vv);
+        int ci=(int)fi,cj=(int)fj;float cx=uu-fi,cy=vv-fj;
+        if(wSv<0)cy=1-cy;
+        const Era& E=*c.era;
+        // the daylight in a room: the sky's, mostly neutral (the walls and floor bounce it)
+        Vec3 sky=E.skyUp*.5f;{float ls=(sky.x+sky.y+sky.z)*(1/3.f);sky=sky*.35f+Vec3(1.f,.96f,.9f)*(ls*.65f);}
+        const Vec3 warm{1.f,.9f,.76f};
+        float h1=vhash(ci*7+wSeed,cj*13+1),h2=vhash(ci*3+11,cj*5+wSeed),h3=vhash(ci+wSeed*3,cj*11+7);
+        bool lit=h1<c.winLit;
+        Vec3 tone=Vec3(.62f,.58f,.52f)*(.7f+.55f*h2);
+        Vec3 col{0,0,0};
+        float dn=-dot(d,fN);
+        if(dn>.01f){
+          float dx=dot(d,wT)*wSu/wBay,dy=d.y/wStorey,dz=dn/(wBay*c.winDepth);
+          float tx=dx>1e-5f?(1-cx)/dx:dx<-1e-5f?-cx/dx:1e9f;
+          float ty=dy>1e-5f?(1-cy)/dy:dy<-1e-5f?-cy/dy:1e9f;
+          float tz=1/dz,t=std::min(tx,std::min(ty,tz));
+          float hx=cx+dx*t,hy=cy+dy*t,hz=std::min(1.f,dz*t);
+          Vec3 alb;bool ceil_=false;
+          if(t==tz){alb=tone;if(hy<.36f)alb=alb*(.35f+.35f*h3);                 // the back wall, desks and cupboards low
+            if(h2>.6f&&hx>.2f&&hx<.55f&&hy>.45f&&hy<.8f)alb=alb*.6f;}           // a picture, a shelf
+          else if(t==ty){if(dy<0)alb=Vec3(.2f,.18f,.16f)*(.8f+.5f*h3);else{alb=Vec3(.72f,.72f,.7f);ceil_=true;}}
+          else alb=tone*.85f;
+          Vec3 L=sky*(.2f-.12f*hz);
+          if(lit)L=L+warm*(.3f-.12f*hz);
+          col=alb*L;
+          // the ceiling's light panels
+          if(ceil_&&lit){float px=hx*2-std::floor(hx*2),pz=hz*3-std::floor(hz*3);if(px>.25f&&px<.75f&&pz>.3f&&pz<.7f)col=warm*1.6f;}
+        }
+        // blinds or curtains drawn over the upper part of some panes
+        if(h3<c.winBlind){float bl=.2f+.75f*vhash(ci*5+2,cj*3+wSeed);if(cy>1-bl){
+          Vec3 ba=Vec3(.8f,.78f,.72f)*(.75f+.3f*h2);float sl=.88f+.12f*(std::sin(cy*wStorey*40.f)>0);
+          col=ba*(sky*.3f+(lit?warm*.12f:Vec3(0,0,0)))*sl;}}
+        // far off a pane is a few pixels: the average room, no shimmer
+        float foot=w*c.pixM/std::min(wBay,wStorey);
+        float fade=std::clamp((foot-.12f)/.3f,0.f,1.f);
+        if(fade>0){Vec3 avg=sky*(.07f+.1f*c.winBlind)+(lit?warm*.1f:Vec3(0,0,0));col=col*(1-fade)+avg*fade;}
+        // the reflection
+        float jx=(vhash(ci*17+3,cj*29+wSeed)-.5f)*.07f,jy=(vhash(ci*23+wSeed,cj*31+9)-.5f)*.05f;
+        Vec3 Nj=normalize(fN+wT*jx+Vec3(0,jy,0));
+        float ndv=std::max(.03f,-dot(d,Nj));
+        Vec3 Rr=normalize(d+Nj*(2*ndv));
+        Vec3 env=E.sky.at(Rr,E.sun);
+        {float m=std::max(env.x,std::max(env.y,env.z));if(m>3)env=env*(3/m);}
+        if(Rr.y<0)env=env*std::max(.25f,1+Rr.y*3);
+        {static const bool noCity=getenv("TP_NOCITY")!=nullptr;Vec3 hc;float hd;
+         if(!noCity&&w<500&&c.city&&c.city->ok()&&cityHit(*c.city,E,P+fN*.3f,Nj,Rr,hc,hd)){float hz2=1-std::exp(-hd*.0016f);env=hc+(c.fog-hc)*hz2;}}
+        float F=.09f+.91f*std::pow(1-ndv,5.f);
+        Vec3 g{col.x*(1-F)+env.x*F,col.y*(1-F)+env.y*F,col.z*(1-F)+env.z*F};
+        cr+=(g.x-cr)*gw;cg+=(g.y-cg)*gw;cb+=(g.z-cb)*gw;
+      }
       float fogF=1-std::exp(-fd2*w*w);
       cr+=(c.fog.x-cr)*fogF;cg+=(c.fog.y-cg)*fogF;cb+=(c.fog.z-cb)*fogF;
       float* o=&f.color[i*3];
@@ -642,6 +725,7 @@ void drawBand(const View& V,Frame& f,int y0,int y1,DrawStats& st,long long* coun
       c.texelM=1/texPerM;
     }
     c.canopy=m.canopy;c.era=&e;c.pixM=2/(V.fy*H);
+    c.win=m.winBays>0&&m.winStoreys>0&&!c.glass&&c.tex&&!g_nospec;c.winBays=m.winBays;c.winStoreys=m.winStoreys;c.winLit=m.winLit;c.winBlind=m.winBlind;c.winDepth=m.winDepth;
     c.dynamic=(it.xm||it.off.x!=0||it.off.y!=0||it.off.z!=0)?1:0;
     c.snow=(!c.basic&&!c.blend&&!c.dynamic&&m.metal<.5f&&!m.indoor&&!m.canopy&&m.emissive.x+m.emissive.y+m.emissive.z<=0)?e.snow:0;c.cleared=m.cleared;
     c.weather=!m.organic&&!m.canopy&&!m.indoor&&!c.basic&&!c.blend&&!c.dynamic&&m.emissive.x+m.emissive.y+m.emissive.z<=0&&!g_noweather;

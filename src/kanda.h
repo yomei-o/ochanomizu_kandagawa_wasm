@@ -68,6 +68,10 @@ struct Material {
   float weatherAmt=1;  // how much per-pixel grime (userData.weather)
   float gain=1;        // light on the surface scaled (userData.gain): leaves that glow with light let through
   bool water=false;    // the river: a mirror (reflection pass) over a dark body
+  // Facades with windows (userData.win): the texture's alpha marks the glass (0.5 = glass,
+  // 1 = wall); the panes show a room behind them (interior mapping) and a reflection with a
+  // little tilt per pane. bays x storeys: the cells of one texture tile.
+  float winBays=0,winStoreys=0,winLit=0,winBlind=0,winDepth=1.1f;
   bool cutout() const { return alphaTest>0; }
   bool blend() const { return (flags&M_TRANSPARENT)!=0; }
 };

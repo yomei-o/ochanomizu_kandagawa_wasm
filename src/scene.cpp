@@ -28,6 +28,9 @@ void Texture::buildMips() {
   mw={w};mh={h};
   hasAlpha=false;
   for(uint32_t p:mips[0])if((p>>24)<250){hasAlpha=true;break;}
+  // window masks (facades): the alpha is data, averaged plainly, colour not weighted by it
+  const bool dataAlpha=name.rfind("win:",0)==0;
+  if(dataAlpha)hasAlpha=false;
   // Average in linear light for colour (weighted by alpha, so the clear texels of a leaf
   // card do not darken its edges), plain for alpha and data maps. Cut-out textures keep
   // their coverage at every level: the alpha is rescaled so that as many texels pass the
@@ -72,6 +75,7 @@ void Texture::buildMips() {
       scale=(lo+hi)/2;
     }
     for(size_t i=0;i<al.size();i++)dst[i]|=(uint32_t)std::lround(std::clamp(al[i]*scale,0.f,1.f)*255)<<24;
+    (void)dataAlpha;
     mips.push_back(std::move(dst));
     mw.push_back(nw);mh.push_back(nh);
   }
@@ -203,6 +207,8 @@ int addMaterial(Scene& s,const float f[10],const int maps[3],uint32_t flags,cons
   m.water=jsonTrue(info,"water");
   {size_t a=info.find("\"weather\":");if(a!=std::string::npos)m.weatherAmt=(float)atof(info.c_str()+a+10);}
   {size_t a=info.find("\"gain\":");if(a!=std::string::npos)m.gain=(float)atof(info.c_str()+a+7);}
+  auto num=[&](const char* k,float& v){std::string key=std::string("\"")+k+"\":";size_t a=info.find(key);if(a!=std::string::npos)v=(float)atof(info.c_str()+a+key.size());};
+  num("winBays",m.winBays);num("winStoreys",m.winStoreys);num("winLit",m.winLit);num("winBlind",m.winBlind);num("winDepth",m.winDepth);
   s.materials.push_back(m);
   return (int)s.materials.size()-1;
 }

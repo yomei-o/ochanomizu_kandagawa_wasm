@@ -7,12 +7,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Ground } from './ground'
 import type { OsmBuilding } from './osm'
 import { paintPatina, random } from '../scene/kit'
+import { facadeTex, winData, MODULE, FKINDS, type FKind } from './facade'
 
 function ringArea(r:[number,number][]){let s=0;for(let i=0;i<r.length-1;i++)s+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1];return s/2}
 const hash=(x:number,z:number,k=0)=>Math.abs(Math.sin(x*12.9898+z*78.233+k*37.719)*43758.5453)%1
 
 // Facade textures: one tile = 4 bays x 4 storeys (u: 4 bays, v: 4 storeys).
-type Kind='glass'|'office'|'flats'|'old'|'tile'|'wood'
+type Kind='glass'|'wood'|FKind
 // Vertical sign boards: eight in a strip, coloured boards with abstract white marks (like
 // lettering seen from afar, never real names).
 function signMaterial(){
@@ -172,16 +173,40 @@ function facade(kind:Kind,seed:number){
 const TONES:Record<Kind,number[]>={
   glass:[0x5f8484,0x9cb4b8,0xc0ccd4,0x7a96a8,0x8aa0b8,0x4f7474,0xb8c4cc,0x688a90],
   // clean panels and tiles: whites, light greys, warm beige, a pale blue
-  office:[0xeceae4,0xdcdcd8,0xcfd2d4,0xe4ddd0,0xc4c8cc,0xf0eee8,0xc8d2dc,0xd8dcde],
-  flats:[0xf2f0ea,0xe6e2d8,0xdcd8ce,0xeee4d4,0xc8d4e2,0xe2d6c8,0xd4dde4,0xf0e6d6],
-  old:[0xe0d8c8,0xd0c8b8,0xc8c4bc,0xe4dccc,0xbcb8b0,0xd8ccb8,0xc8d0d6,0xdcc8b0,0xc4ccd0],
+  office:[0xe0ded8,0xc8cacb,0xbcc0c2,0xd8d0c2,0xaeb2b6,0xcec8bc,0xc4ccd4],
+  flats:[0xeae4d6,0xdccfb8,0xcbbea8,0xe2d6c2,0xbcac98,0xa08a74,0xd2cbbf,0xc8d0d8],
+  old:[0xdccfb6,0xcabea6,0xbdb5a6,0xe0d4bc,0xaca090,0xc8b8a0,0xc0c4c4],
   wood:[0xe0d8c8,0xd0c8bc,0xece6da,0xb4a898,0xc4beb4,0xa89480,0xdcd0bc,0xbcb0a0],
-  tile:[0xe2d8c6,0xd4c4aa,0xccc6bc,0xece4d6,0xb8b2a8,0xc8ae98,0xbea08a,0xe0d0bc],
+  tile:[0xd6c6aa,0xc4b094,0xb49e84,0xdecdb2,0xa08e7c,0xccbca8,0xbcae9e],
+  panel:[0xe4e2e6,0xd8d6dc,0xcfcdd2,0xe8e4dc,0xc8ccd0,0xdcd8d0],
+  hotel:[0xf4f2ee,0xeceae4,0xe4e6e8,0xf0ece2,0xdadcdc],
+  grid:[0x8a8e92,0x6e7276,0x9a9894,0x5c6064,0xa8aaa8,0x7a7468],
+  band:[0xf0f0ee,0xe2e4e6,0xd6dadc,0xeae6de],
+}
+// Hand-matched to the photo (PLATEAU keys): kind and colour of the buildings that matter most.
+const HAND:Record<string,{kind?:Kind,tone?:number}>={
+  '13101-bldg-9349':{kind:'panel',tone:0x8a8ca4},     // the hotel on the left: lavender-grey panels, slim windows
+  '13101-bldg-8475':{kind:'grid',tone:0x6a6e72},      // dark grey square grid
+  '13101-bldg-8174':{kind:'grid',tone:0x5a5e62},      // tall dark grey, black crown
+  '13101-bldg-9348':{kind:'grid',tone:0x707478},      // dark grey, a steel lattice on the roof
+  '13101-bldg-8372':{kind:'hotel',tone:0xf2f0ea},     // white, small square windows
+  '13101-bldg-9230':{kind:'office',tone:0xc8cacc},    // grey offices with ribbon windows
+  '13101-bldg-9019':{kind:'office',tone:0xbcc0c2},
+  '13101-bldg-9315':{kind:'flats',tone:0xe4d8c4},     // beige flats, balcony bands
+  '13101-bldg-9265':{kind:'flats',tone:0xdcd0bc},
+  '13101-bldg-9016':{kind:'flats',tone:0x9a7c64},     // brown, balconies
+  '13101-bldg-11664':{kind:'band',tone:0xe6e6e2},     // by the station
+  '13101-bldg-11666':{kind:'office',tone:0xd6d6d2},
+  '13105-bldg-35587':{kind:'old',tone:0xdccfb4},      // old beige four-storey with a roof sign
+  '13105-bldg-42':{kind:'old',tone:0xe0d4bc},         // the low beige row on the left
+  '13105-bldg-66002':{kind:'tile',tone:0xd8c8ac},
+  '13101-bldg-9438':{kind:'old',tone:0xd4cab6},
+  '13101-bldg-9380':{kind:'tile',tone:0xccbca2},
 }
 
 export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:number)=>boolean,o:{radius:number,keep:(x:number,z:number)=>boolean,riverside?:(x:number,z:number)=>boolean}){
   const geos:Record<string,T.BufferGeometry[]>={}
-  for(const k of ['glass','office','flats','old','tile','wood'])for(let v=0;v<3;v++)geos[k+v]=[]
+  for(const k of ['glass','wood',...FKINDS])for(let v=0;v<3;v++)geos[k+v]=[]
   const signs:T.BufferGeometry[]=[],lobbies:T.BufferGeometry[]=[],woodRoofs:T.BufferGeometry[]=[]
   const roofs:T.BufferGeometry[]=[],clutter:T.BufferGeometry[]=[]
   // parts replace their outline
@@ -224,18 +249,27 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     // the towers and the big modern blocks are glass curtain walls
     // the white stone tower right of the big glass one in the photo (vertical ribs, not glass)
     const whiteTower=b.key==='13101-bldg-7903'
-    const kind:Kind=whiteTower?'office':wood?'wood':h>55||(h>35&&area>1500)?'glass':h>24?(hr<.4?'office':hr<.75?'flats':'tile'):area<200?(hr<.5?'old':hr<.75?'tile':'flats'):(hr<.35?'office':hr<.65?'tile':hr<.85?'flats':'old')
+    const pick=(t:[Kind,number][])=>{let a=0;for(const [k,w] of t){a+=w;if(hr<a)return k}return t[t.length-1][0]}
+    const hand=b.key?HAND[b.key]:undefined
+    const kind:Kind=hand?.kind??(whiteTower?'office':wood?'wood':h>55||(h>35&&area>1500)?'glass'
+      :h>24?pick([['office',.28],['band',.18],['grid',.14],['flats',.24],['tile',.16]])
+      :area<200?pick([['old',.42],['tile',.25],['flats',.15],['hotel',.18]])
+      :pick([['office',.2],['tile',.2],['flats',.2],['old',.15],['panel',.1],['hotel',.1],['grid',.05]]))
     let pts=ring.slice(0,-1)
     if(ringArea(ring)<0)pts=[...pts].reverse()
     const variant=Math.floor(hash(hx,hz,8)*3)
-    const storey=(kind==='glass'?3.9:kind==='office'?3.8:3.1)*(kind==='glass'?1:.95+.12*hash(hx,hz,6))
-    const bay=(kind==='glass'?1.6:kind==='office'?3.2:kind==='flats'?3.4:2.6)*(kind==='glass'?1:.85+.35*hash(hx,hz,5))
+    // true-scale modules (world/facade.ts), each building a few per cent off the type's
+    const mod=kind==='glass'?[1.6,3.9]:kind==='wood'?[2.6,3.1]:MODULE[kind]
+    const storey=mod[1]*(kind==='glass'?1:.96+.08*hash(hx,hz,6))
+    const bay=mod[0]*(kind==='glass'?1:.92+.16*hash(hx,hz,5))
+    // and its own phase across the tile, so neighbours do not line up
+    const uo=Math.floor(hash(hx,hz,4)*4)/4
     const tones=TONES[kind]
     let tone=tones[Math.floor(hash(hx,hz,2)*tones.length)]
     // the towers in the photo: the big one on the right dark blue-green, the slim ones on the left silver-blue
     const PHOTO_TONES:Record<string,number>={'13101-bldg-8611':0x30565a,'13101-bldg-11322':0xc4d4e4,'13101-bldg-9067':0xbcd0d8,'13101-bldg-9607':0x303438,'13101-bldg-9346':0x34383c}
     if(kind==='glass'&&b.key&&PHOTO_TONES[b.key]!==undefined)tone=PHOTO_TONES[b.key]
-    if(b.key==='13101-bldg-9349')tone=0xb4b4c2
+    if(hand?.tone!==undefined)tone=hand.tone
     if(whiteTower)tone=0xe6e4de
     // kept up: only a slight dulling on some
     col.setHex(tone).lerp(new T.Color(0xa8a49c),.1*hash(hx,hz,3))
@@ -258,7 +292,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         const nx=n.getX(i),nz=n.getZ(i)
         if(Math.abs(n.getY(i))>.5){uv.setXY(i,0,0);continue}
         const along=Math.abs(nx)>Math.abs(nz)?p.getZ(i)*Math.sign(nx):-p.getX(i)*Math.sign(nz)
-        uv.setXY(i,along/(bay*4),(p.getY(i)-y0-.8)/(storey*4))
+        uv.setXY(i,along/(bay*4)+uo,(p.getY(i)-y0-.8)/(storey*4))
       }
       const ng=wg.index?wg.toNonIndexed():wg,P=ng.attributes.position,N=ng.attributes.normal,U=ng.attributes.uv
       const wp:number[]=[],wn:number[]=[],wu:number[]=[],rp:number[]=[]
@@ -429,7 +463,7 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
     // Facade relief on the ordinary blocks near the view: pilasters on the bay lines, a slab band at
     // each floor and a cornice, standing proud of the wall (the texture's grid in depth, so the
     // sun and the AO pick it out instead of a flat print)
-    if((d<320&&!b.part&&minH===0&&h<70&&(kind==='office'||kind==='tile'||kind==='old'||kind==='flats'))||whiteTower){
+    if((d<320&&!b.part&&minH===0&&h<70&&(kind==='office'||kind==='tile'||kind==='old'||kind==='flats'||kind==='grid'||kind==='hotel'))||whiteTower){
       const light=col.clone().lerp(new T.Color(0xf2f0ea),.25),dark=col.clone().multiplyScalar(.92)
       for(let i=0;i<pts.length;i++){
         const a=pts[i],c2=pts[(i+1)%pts.length],l=Math.hypot(c2[0]-a[0],c2[1]-a[1]);if(l<4)continue
@@ -441,8 +475,9 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
         // pilasters where the texture's bays meet (along = k * bay)
         if(kind!=='flats'||hash(hx,hz,70)<.5){
           const lo=Math.min(a0,a1),hi=Math.max(a0,a1)
-          for(let k=Math.ceil((lo+.4)/bay);k*bay<hi-.4;k++){
-            const t=(k*bay-a0)/(a1-a0)*l;if(t<.4||t>l-.4)continue
+          const ph=-uo*4*bay
+          for(let k=Math.ceil((lo+.4-ph)/bay);k*bay+ph<hi-.4;k++){
+            const t=(k*bay+ph-a0)/(a1-a0)*l;if(t<.4||t>l-.4)continue
             cbox(.32,h-.4,.2,a[0]+tx*t+nx*.1,y0+(h-.4)/2,a[1]+tz*t+nz*.1,ry,light)
           }
         }
@@ -489,10 +524,13 @@ export function buildTown(list:OsmBuilding[],ground:Ground,skip:(x:number,z:numb
       const mesh=new T.Mesh(g,m);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh)
     }
   }
-  const kinds:Kind[]=['glass','office','flats','old','tile','wood']
+  const kinds:Kind[]=['glass','wood',...FKINDS]
   kinds.forEach((k,i)=>{for(let v=0;v<3;v++){
-    const m=new T.MeshStandardMaterial({vertexColors:true,map:facade(k,11+i*7+v*101),roughness:k==='glass'?.06:.85,metalness:k==='glass'?.75:0})
-    m.name='facade_'+k;m.userData.weather=k==='wood'?.45:k==='old'?.15:.06
+    if(!geos[k+v].length)continue
+    const map=k==='glass'||k==='wood'?facade(k,11+i*7+v*101):facadeTex(k,11+i*7+v*101)
+    const m=new T.MeshStandardMaterial({vertexColors:true,map,roughness:k==='glass'?.06:.85,metalness:k==='glass'?.75:0})
+    m.name='facade_'+k;m.userData.weather=k==='wood'?.45:k==='old'?.15:k==='tile'?.1:.06
+    if(k!=='glass'&&k!=='wood')Object.assign(m.userData,winData(k))
     add(geos[k+v],m)
   }})
   {const wm=new T.MeshStandardMaterial({vertexColors:true,roughness:.75,metalness:.15,side:T.DoubleSide});wm.userData.weather=.8;add(woodRoofs,wm)}
