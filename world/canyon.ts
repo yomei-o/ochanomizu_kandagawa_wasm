@@ -231,7 +231,9 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
       const hh=t*H
       // coverage: big patches, thinning toward the bottom (water line) and with bare stripes
       const c=fbm(s*.07+o.seed,hh*.12)*.75+fbm(s*.3,hh*.3)*.25
-      const lim=o.cover-(t<.15?(.15-t)*2.5:0)
+      // large-scale variety (the photo): bare grey patches of wall, dark hollows, dry pale drifts
+      const big=fbm(s*.022+o.seed*1.3,hh*.05+2),hollow=fbm(s*.05+7+o.seed,hh*.09+5),dry=fbm(s*.06+11,hh*.11+o.seed)
+      const lim=o.cover-(t<.15?(.15-t)*2.5:0)-(big>.55?(big-.55)*2.4:0)
       if(c>lim)continue
       const thick=.12+1.0*Math.pow(Math.max(0,(lim-c)/Math.max(.05,lim)),.7)*(.6+.8*fbm(s*.15+3,hh*.2+9))
       const F=face(s+(r()-.5)*.4,t)
@@ -250,7 +252,12 @@ export function ivyCover(out:T.BufferGeometry[][],face:Face,s0:number,s1:number,
         const na=g.attributes.normal;for(let i=0;i<na.count;i++)na.setXYZ(i,nn.x,nn.y,nn.z)
         g.userData.keepUV=true
         // shade class: inner layers dark, top layer lit, a few yellowing
-        const cls=L<layers-1?0:(r()<.12?3:(t>.6||r()<.45)?2:1)
+        let cls=L<layers-1?0:(r()<.12?3:(t>.6||r()<.45)?2:1)
+        // hollows and the lower part (in the wall's own shade) deep green; dry drifts pale
+        if(L===layers-1){
+          if(hollow<.36||(t<.35&&r()<.6-t))cls=r()<.6?4:0
+          else if(dry>.64&&r()<.55)cls=5
+        }
         if(!no(v))out[cls].push(g)
       }
       // curtains: where the vine has climbed over the fence it falls back in big bright masses
@@ -445,12 +452,12 @@ export function buildCanyon(L:Lines,B:Banks){
       const p2=bx.attributes.position,uv=bx.attributes.uv;for(let i=0;i<p2.count;i++)uv.setXY(i,(p2.getX(i)+p2.getZ(i))/4,p2.getY(i)/4)
       list.push(bx.toNonIndexed())
     }
-    mergeInto(g,wallS,list)
+    mergeInto(g,concrete('#a29e95'),list)   // the ribs: paler, newer concrete than the old wall
   }
   // Ivy: dense on the south (station) bank, patchy on the north.
   // (the photo: yellow-green and olive, a few leaves turning; the shade on the wall is blue sky)
-  const tones=[0x6a7428,0x8ea436,0xbccc48,0xd0b852]
-  const iv:T.BufferGeometry[][]=[[],[],[],[]]
+  const tones=[0x606c26,0x7e9432,0xaabc44,0xc8b452,0x3e4c22,0xb4ac78]
+  const iv:T.BufferGeometry[][]=[[],[],[],[],[],[]]
   const fS=faceOf(L.riverS,-1,B.south,SB),fN=faceOf(L.riverN,1,B.north,.9)
   const keep=maruKeepOut(L)
   ivyCover(iv,fS,L.riverS.project(-40,0).s,L.riverS.project(300,170).s,{cover:.76,seed:5,drape:.6,density:2.6,curtains:.45,avoid:keep})
