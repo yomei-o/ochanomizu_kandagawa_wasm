@@ -112,8 +112,61 @@ int main(int argc,char** argv){
     L=Lc*A;
     return A;
   };
+  // Spring: a calm fair day, a few soft cumulus humilis far off over the town (none overhead):
+  // a slab 1.3-2.3 km up marched along the ray; each cloud a flat grey-blue base and a heaped,
+  // sunlit white top, the edges frayed by a finer noise, softened by the haze with distance.
+  auto cumulus=[&](V3 d,V3& L)->float{
+    L={0,0,0};
+    if(d.y<.004f)return 0;
+    const float Hb=1300,Hd=1000;
+    float s=d.y;float t0=Hb/s,t1=(Hb+Hd)/s;
+    t1=std::min(t1,t0+9000.f);
+    if(t0>60000)return 0;
+    float hl=std::sqrt(d.x*d.x+d.z*d.z)+1e-6f;
+    const int N=40;float dt=(t1-t0)/N;
+    float T=1;V3 acc{0,0,0};float tHit=-1;
+    float mu=d.x*sun.x+d.y*sun.y+d.z*sun.z;
+    float sx=sun.x/std::sqrt(sun.x*sun.x+sun.z*sun.z),sz=sun.z/std::sqrt(sun.x*sun.x+sun.z*sun.z);
+    for(int k=0;k<N&&T>.02f;k++){
+      float t=t0+(k+.5f)*dt;
+      float px=d.x*t,pz=d.z*t,h=d.y*t-Hb;
+      float r=t*hl;   // horizontal distance
+      // none within ~5 km, a sparse field beyond
+      float cov=sstep(5000.f,16000.f,r);
+      if(cov<=0)continue;
+      float x=px/1000.f,z=pz/1000.f;
+      float w=fbm(x*.25f+11,z*.25f,1.3f,2);
+      float c=fbm(x*.55f+w*1.2f,z*.55f-w*.8f,4.1f,4);
+      float thr=.70f-.06f*cov;
+      float col=(c-thr)/.14f;   // >0 inside a cloud's footprint, 1 at its heart
+      if(col<-.25f)continue;
+      // the top: heaped, highest in the heart
+      float top=Hd*std::min(1.f,std::max(0.f,col))*.85f;
+      float det=fbm(x*3.2f,h/1000.f*3.2f+7,z*3.2f,4);
+      float dens=sstep(-60.f,140.f,top-h+520.f*(det-.5f))*sstep(-20.f,60.f,h+20.f);
+      if(dens<=0)continue;
+      float hf=std::min(1.f,std::max(0.f,h/std::max(150.f,top)));
+      // light: the base in shade (sky-blue grey), the upper heaps white; the sun's side brighter
+      float side=(d.x*sx+d.z*sz)/hl;
+      float lit=sstep(.0f,.75f,hf+.15f*(det-.5f));
+      V3 Lp=mix(V3{.70f,.74f,.84f},V3{1.04f,1.02f,.99f},lit)*(K*(1.f+.10f*side*lit+.25f*std::pow(std::max(0.f,mu),6.f)));
+      float a=1-std::exp(-dens*dt/90.f);
+      if(tHit<0)tHit=t;
+      acc=acc+Lp*(a*T);T*=1-a;
+    }
+    float A=1-T;
+    if(A<1e-4f)return 0;
+    V3 Lc=acc*(1/A);
+    float haze=1-std::exp(-tHit/30000.f);
+    V3 hz=clear(V3{d.x,.02f,d.z});
+    Lc=mix(Lc,hz*1.04f,haze*.62f);
+    A*=1-haze*.5f;
+    L=Lc*A;
+    return A;
+  };
   // cloud at the deck point: opacity and light
   auto cloud=[&](V3 d,V3& L)->float{
+    if(spring&&!getenv("SPRING_OLD"))return cumulus(d,L);
     if(fair)return layered(d,L);
     float t;deck(d,t);
     float px=d.x*t,pz=d.z*t;
