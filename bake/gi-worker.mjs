@@ -10,6 +10,10 @@ const next=new Int32Array(counter)
 const geo=new T.BufferGeometry()
 geo.setAttribute('position',new T.BufferAttribute(position,3))
 const bvh=new MeshBVH(geo,{maxLeafSize:8})
+// the BVH gives the (non-indexed) geometry an index and reorders it: map a hit's faceIndex back
+// to the triangle's own number (its first vertex / 3) to read its albedo
+const order=geo.index.array
+const triOf=f=>order[f*3]/3
 const {nu,nv,ny,pu,pv,py,u0,v0,y0,D,N,sun,sunE,skyGain,uSun,elevSun,rays,pass,ambient}=P
 const toWorld=(u,v)=>[u*D[0]+v*N[0],u*D[1]+v*N[1]]
 // Face axes in world space: +v, -v, +y, -y, +u, -u.
@@ -85,7 +89,7 @@ for(;;){
       let L
       if(!hit||hit.distance>900){L=d[1]>0?skyAt(d):[ambient[0]*.3,ambient[1]*.3,ambient[2]*.3]}
       else{
-        const tri=hit.faceIndex,fn=hit.face.normal
+        const tri=triOf(hit.faceIndex),fn=hit.face.normal
         let n=[fn.x,fn.y,fn.z]
         if(n[0]*d[0]+n[1]*d[1]+n[2]*d[2]>0){
           // A back face close by: this probe sits inside something.
